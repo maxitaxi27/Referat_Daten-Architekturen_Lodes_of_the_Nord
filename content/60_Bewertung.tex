@@ -2,7 +2,7 @@
 
 \chapter{Typische Anwendungsgebiete sowie Vor- und Nachteile}
 
-Auf Basis der Architekturuntersuchung und der empirischen Messwerte lassen sich die Einsatzgrenzen von Neo4j gegenüber anderen Datenbankparadigmen präzise abstecken.
+Auf Basis der Architekturuntersuchung und der empirischen Messwerte lassen sich die Einsatzgrenzen von Neo4j gegenüber anderen Datenbankparadigmen abstecken.
 
 \section{Typische Anwendungsgebiete und Abgrenzung}
 
@@ -11,7 +11,7 @@ Graphdatenbanken entfalten ihren höchsten Nutzen in Domänen, in denen die Auss
 	\item \textbf{Betrugserkennung und Forensik:} Aufdeckung verdeckter Eigentümerstrukturen (wie bei den Panama Papers \cite{icij2016panama}), verschleierter Geldflüsse oder Betrugsringe über gemeinsam genutzte Geräte, Konten, IP-Adressen und zyklische Empfehlungsgeflechte.
 	\item \textbf{Echtzeit-Empfehlungssysteme:} Personalisierte Kauf-, Inhalts- und Kontaktvorschläge auf Basis gemeinsamer Bestellhistorien, Bewertungen und sozialer Nähe, die sich im Graphen ohne kostspielige Multi-Join-Kaskaden zur Laufzeit berechnen lassen.
 	\item \textbf{Lieferketten-, Logistik- und Netzwerkanalyse:} Routenoptimierung in multimodalen Verkehrsnetzen, Ausfall- und Impact-Analysen bei Lieferanten- oder Infrastrukturstörungen sowie Abhängigkeitsgraphen im IT-Betrieb.
-	\item \textbf{Wissensgraphen und GraphRAG:} Vernetzte Wissensbasen (\emph{Knowledge Graphs}) dienen zunehmend als strukturierter Fakten- und Beziehungskontext für große Sprachmodelle (\emph{Retrieval-Augmented Generation}), um komplexe Zusammenhänge nachvollziehbar abzufragen.
+	\item \textbf{Wissensgraphen und GraphRAG:} Vernetzte Wissensbasen (\emph{Knowledge Graphs}) können großen Sprachmodellen als zusätzlicher strukturierter Kontext dienen (\emph{Retrieval-Augmented Generation}), damit Zusammenhänge zwischen Fakten nachvollziehbar abgefragt werden können.
 	\item \textbf{Identity and Access Management:} Abbildung feingranularer Berechtigungsbäume über Organisationseinheiten, Rollen, Gruppen und vererbte Zugriffsrechte.
 \end{itemize}
 
@@ -32,7 +32,7 @@ Tabelle~\ref{tab:pros-cons} verdichtet die zentralen Stärken und Schwächen von
 		\textbf{Beziehungen erster Klasse:} Direkte Verweise (\emph{Index-free Adjacency}) liefern nahezu datenbankgrößen-unabhängige Traversierungen (4,2$\times$ schneller bei L, Tiefe~5). &
 		\textbf{Langsamer Online-Massenimport:} Transaktionales \texttt{LOAD CSV} mit \texttt{MERGE} war 2,9--5,5$\times$ langsamer als PostgreSQL \texttt{COPY}; schneller Bulk-Import erfordert Offline-Betrieb. \\
 		\addlinespace
-		\textbf{Ausdrucksstarke Abfragesprache:} Cypher/\ac{ISO}-\ac{GQL} drückt variable Pfade kompakt aus (1 statt 12~Codezeilen beim Werbenetz). &
+		\textbf{Ausdrucksstarke Abfragesprache:} Cypher/\ac{ISO}-\ac{GQL} drückt variable Pfade kompakt aus (2 statt 11~Codezeilen beim Werbenetz). &
 		\textbf{Supernode-Sensitivität:} Knoten mit extrem vielen Kanten (z.\,B.\ Bestseller) erhöhen auch bei direkter Adjazenz den Traversierungsaufwand spürbar. \\
 		\addlinespace
 		\textbf{Starke Konsistenzgarantien:} Volle lokale \ac{ACID}-Transaktionen (Lock-Manager + \ac{WAL}) sowie konsensgesichertes \ac{CP}-Clustering über Raft und Bookmarks. &
@@ -42,7 +42,7 @@ Tabelle~\ref{tab:pros-cons} verdichtet die zentralen Stärken und Schwächen von
 		\textbf{Funktionsgrenzen der Community Edition:} Clusterbetrieb, Multi-Datenbank-Hosting, \ac{RBAC} und Neo4j Bloom sind Enterprise/Aura vorbehalten. \\
 		\addlinespace
 		\textbf{Schemaoptionalität und Speichereffizienz:} Flexible Erweiterung um neue Labels/Kanten; bei L 15,0\,\% geringerer Dateibedarf durch Entfall von Join-Tabellen. &
-		\textbf{Basis-Overhead und Einarbeitung:} Rund 5\,ms Fixlatenz bremsen kleinste Abfragen gegenüber gecachtem \ac{SQL}; Modellierung erfordert Umdenken. \\
+		\textbf{Basis-Overhead und Einarbeitung:} Ein Grundaufwand von rund 5\,ms je Anfrage bremst kleine Abfragen gegenüber gecachtem \ac{SQL}; Modellierung erfordert Umdenken. \\
 		\bottomrule
 	\end{tabularx}
 \end{table}
