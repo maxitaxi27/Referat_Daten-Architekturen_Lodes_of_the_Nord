@@ -20,7 +20,7 @@ Verglichen wurden drei Arten von Abfragen: (1) die Werbenetz-Traversierung in Ti
 
 Tabelle~\ref{tab:benchmark-results} fasst für beide Datensätze die Median- und p95-Laufzeiten, die Importdauer, den Speicherbedarf und die Komplexität der Abfragen zusammen. Die Abbildungen~\ref{fig:benchmark-m} und~\ref{fig:benchmark-l} zeigen die Ergebnisse der beiden Benchmark-Läufe.
 
-\begin{table}[htbp]
+\begin{table}[!htb]
 	\centering
 	\caption{Gesamtergebnisse des Leistungsvergleichs zwischen Neo4j und PostgreSQL auf den Datensätzen M (298.545 Zeilen) und L (2.908.185 Zeilen).}
 	\label{tab:benchmark-results}
@@ -45,26 +45,14 @@ Tabelle~\ref{tab:benchmark-results} fasst für beide Datensätze die Median- und
 	}
 \end{table}
 
-\begin{figure}[htbp]
-	\centering
-	\begin{subfigure}[b]{0.78\linewidth}
-		\centering
-		\includegraphics[width=\linewidth]{benchmark_M}
-		\caption{Datensatz M (298.545 importierte Zeilen, Median aus je 10 Läufen nach 3 Warm-ups).}
-		\label{fig:benchmark-m}
-	\end{subfigure}
-	\par\smallskip
-	\begin{subfigure}[b]{0.78\linewidth}
-		\centering
-		\includegraphics[width=\linewidth]{benchmark_L}
-		\caption{Datensatz L (2.908.185 importierte Zeilen, Median aus je 10 Läufen nach 3 Warm-ups).}
-		\label{fig:benchmark-l}
-	\end{subfigure}
-	\caption{Benchmark-Ergebnisse für Neo4j vs.\ PostgreSQL auf den Datensätzen M und L.}
-	\label{fig:benchmarks-ml}
-\end{figure}
-
 Die Komplexitätsmetriken (\texttt{complexity.csv}) zeigen außerdem, dass die Abfragen in Cypher deutlich kürzer sind. Für die Werbenetz-Traversierung braucht Cypher zwei Codezeilen mit einem Pfadmuster, \ac{SQL} mit rekursiver \ac{CTE} elf Zeilen (Skript~\ref{scr:sql-vs-cypher}). Die Produktempfehlung umfasst in Cypher zwölf Zeilen (sechs Beziehungsmuster), in \ac{SQL} dreißig Zeilen (fünf \texttt{JOIN}-Operationen). Bei der Umsatzauswertung stehen vier Zeilen (zwei Muster) zehn \ac{SQL}-Zeilen (drei \texttt{JOIN}s) gegenüber.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[width=0.8\linewidth]{benchmark_M}
+	\caption{Benchmark-Ergebnisse für Neo4j vs.\ PostgreSQL auf Datensatz M (298.545 importierte Zeilen, Median aus je 10 Läufen nach 3 Warm-ups).}
+	\label{fig:benchmark-m}
+\end{figure}
 
 \section{Architektonische Begründung und Methodenkritik}
 
@@ -73,6 +61,13 @@ Die Messwerte zeigen nicht, dass eines der Systeme grundsätzlich besser ist. We
 \subsection{Skalierung der Pfadtraversierung (Datensatz M versus L)}
 
 Auf dem mittleren Datensatz~M ist PostgreSQL bei allen Tiefen deutlich schneller als Neo4j (Mediane von 0,77 bis 1,16\,ms gegenüber 4,92 bis 6,07\,ms; Faktor 5,2 bis 6,6). Dafür gibt es vermutlich zwei Gründe. Erstens ist die \texttt{referrals}-Tabelle bei 10.000~Kunden klein und liegt vollständig in den Arbeitsspeicherpuffern von PostgreSQL. Die rekursiven Index-Lookups dauern deshalb weniger als eine Millisekunde. Zweitens sind die Neo4j-Mediane über alle Tiefen fast gleich. Das deutet auf einen festen Grundaufwand von rund 5\,ms je Anfrage hin, etwa für die Bolt-Kommunikation, die Planung und die Ausführung in der Cypher-Runtime. Dieser Grundaufwand wurde nicht separat gemessen, scheint aber bei kleinen Ergebnis- und Datenmengen den größten Teil der Laufzeit auszumachen.
+
+\begin{figure}[!htb]
+	\centering
+	\includegraphics[width=0.8\linewidth]{benchmark_L}
+	\caption{Benchmark-Ergebnisse für Neo4j vs.\ PostgreSQL auf Datensatz L (2.908.185 importierte Zeilen, Median aus je 10 Läufen nach 3 Warm-ups).}
+	\label{fig:benchmark-l}
+\end{figure}
 
 Auf dem zehnmal größeren Datensatz~L kehrt sich das Bild um, wie es nach der Theorie zu erwarten war (Abbildungen~\ref{fig:benchmark-m} und~\ref{fig:benchmark-l}, jeweils oben links). In PostgreSQL steigt die Laufzeit mit jeder Ebene stetig an, von 11,483\,ms (Tiefe~1) über 20,553\,ms (Tiefe~3) auf 27,513\,ms (Tiefe~5). Jede Rekursionsstufe braucht neue B-Baum-Indexsuchen mit $\mathcal{O}(\log N)$ auf der deutlich größeren \texttt{referrals}-Tabelle und erneute \texttt{UNION}-Deduplizierungen über Hash- oder Sortieroperatoren. Neo4j sucht den Startkunden dagegen nur einmal über den Uniqueness-Index. Danach folgt es nur noch physischen Record-Zeigern (\emph{Index-free Adjacency}) mit $\mathcal{O}(1)$ pro Kante \cite{besta2023demystifying,robinson2015graph}. Der Aufwand hängt dadurch nur von der erreichbaren Nachbarschaft des Startknotens ab und nicht von der Größe der gesamten Datenbank. Der Median von Neo4j bleibt deshalb über alle fünf Tiefen fast gleich, zwischen 5,596\,ms und 7,403\,ms. Bei Tiefe~5 ist Neo4j damit um den Faktor 4,2 schneller.
 
