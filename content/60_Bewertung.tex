@@ -2,24 +2,24 @@
 
 \chapter{Typische Anwendungsgebiete sowie Vor- und Nachteile}
 
-Auf Basis der Architekturuntersuchung und der empirischen Messwerte lassen sich die Einsatzgrenzen von Neo4j gegenüber anderen Datenbankparadigmen abstecken.
+Aus der Untersuchung der Architektur und den Messwerten lässt sich ableiten, wo Neo4j im Vergleich zu anderen Arten von Datenbanken sinnvoll eingesetzt werden kann und wo nicht.
 
 \section{Typische Anwendungsgebiete und Abgrenzung}
 
-Graphdatenbanken entfalten ihren höchsten Nutzen in Domänen, in denen die Aussagekraft der Daten wesentlich in mehrstufigen, dynamischen Verknüpfungen liegt \cite{robinson2015graph,besta2023demystifying}:
+Graphdatenbanken sind vor allem dort nützlich, wo die Aussagekraft der Daten in mehrstufigen, sich ändernden Verknüpfungen liegt \cite{robinson2015graph,besta2023demystifying}:
 \begin{itemize}
-	\item \textbf{Betrugserkennung und Forensik:} Aufdeckung verdeckter Eigentümerstrukturen (wie bei den Panama Papers \cite{icij2016panama}), verschleierter Geldflüsse oder Betrugsringe über gemeinsam genutzte Geräte, Konten, IP-Adressen und zyklische Empfehlungsgeflechte.
-	\item \textbf{Echtzeit-Empfehlungssysteme:} Personalisierte Kauf-, Inhalts- und Kontaktvorschläge auf Basis gemeinsamer Bestellhistorien, Bewertungen und sozialer Nähe, die sich im Graphen ohne kostspielige Multi-Join-Kaskaden zur Laufzeit berechnen lassen.
-	\item \textbf{Lieferketten-, Logistik- und Netzwerkanalyse:} Routenoptimierung in multimodalen Verkehrsnetzen, Ausfall- und Impact-Analysen bei Lieferanten- oder Infrastrukturstörungen sowie Abhängigkeitsgraphen im IT-Betrieb.
-	\item \textbf{Wissensgraphen und GraphRAG:} Vernetzte Wissensbasen (\emph{Knowledge Graphs}) können großen Sprachmodellen als zusätzlicher strukturierter Kontext dienen (\emph{Retrieval-Augmented Generation}), damit Zusammenhänge zwischen Fakten nachvollziehbar abgefragt werden können.
-	\item \textbf{Identity and Access Management:} Abbildung feingranularer Berechtigungsbäume über Organisationseinheiten, Rollen, Gruppen und vererbte Zugriffsrechte.
+	\item \textbf{Betrugserkennung und Forensik:} Aufdecken verdeckter Eigentümerstrukturen (wie bei den Panama Papers \cite{icij2016panama}), verschleierter Geldflüsse oder von Betrugsringen über gemeinsam genutzte Geräte, Konten und IP-Adressen sowie über zyklische Empfehlungen.
+	\item \textbf{Echtzeit-Empfehlungssysteme:} Personalisierte Vorschläge für Käufe, Inhalte und Kontakte auf Basis gemeinsamer Bestellhistorien, Bewertungen und sozialer Nähe. Im Graphen lassen sie sich zur Laufzeit ohne teure Ketten aus vielen Joins berechnen.
+	\item \textbf{Lieferketten-, Logistik- und Netzwerkanalyse:} Routenplanung in Verkehrsnetzen mit mehreren Verkehrsmitteln, Analysen der Auswirkungen bei Ausfällen von Lieferanten oder Infrastruktur sowie Abhängigkeitsgraphen im IT-Betrieb.
+	\item \textbf{Wissensgraphen und GraphRAG:} Vernetzte Wissensbasen (\emph{Knowledge Graphs}) können großen Sprachmodellen als zusätzlicher strukturierter Kontext dienen (\emph{Retrieval-Augmented Generation}). Zusammenhänge zwischen Fakten lassen sich so nachvollziehbar abfragen.
+	\item \textbf{Identity and Access Management:} Abbildung feingranularer Berechtigungen über Organisationseinheiten, Rollen, Gruppen und vererbte Zugriffsrechte.
 \end{itemize}
 
-Umgekehrt eignet sich Neo4j nur eingeschränkt für Arbeitslasten ohne ausgeprägte Beziehungsnavigation \cite{robinson2015graph}: Klassische buchhalterische Systeme der Online-Transaktionsverarbeitung (\ac{OLTP}) mit wenigen festen Verknüpfungen, hochfrequente Zeitreihen- und Sensordatenströme sowie reine Massendatenauswertungen mittels \ac{OLAP} über vollständige Tabellen erreichen in relationalen oder spaltenorientierten Systemen häufig höhere Schreibdurchsätze, einfachere Partitionierbarkeit und reifere Ökosystem-Integration.
+Für Arbeitslasten, bei denen kaum Beziehungen verfolgt werden, eignet sich Neo4j dagegen nur eingeschränkt \cite{robinson2015graph}. Beispiele sind klassische Buchhaltungssysteme der Online-Transaktionsverarbeitung (\ac{OLTP}) mit wenigen festen Verknüpfungen, hochfrequente Zeitreihen- und Sensordaten sowie reine Massenauswertungen über ganze Tabellen (\ac{OLAP}). Relationale oder spaltenorientierte Systeme erreichen hier oft höhere Schreibdurchsätze, lassen sich leichter partitionieren und sind besser in bestehende Werkzeuge eingebunden.
 
 \section{Zusammenfassende Bewertung der Vor- und Nachteile}
 
-Tabelle~\ref{tab:pros-cons} verdichtet die zentralen Stärken und Schwächen von Neo4j und verknüpft sie unmittelbar mit den architektonischen Ursachen und Projektergebnissen.
+Tabelle~\ref{tab:pros-cons} fasst die wichtigsten Stärken und Schwächen von Neo4j zusammen und verbindet sie mit den Ursachen in der Architektur und den Ergebnissen des Projekts.
 
 \begin{table}[htbp]
 	\centering
@@ -47,4 +47,4 @@ Tabelle~\ref{tab:pros-cons} verdichtet die zentralen Stärken und Schwächen von
 	\end{tabularx}
 \end{table}
 
-Besonders deutlich zeigt der Praxisvergleich, dass viele Stärken und Schwächen zwei Seiten derselben Medaille darstellen: Gerade weil Neo4j Beziehungen als fest verzeigerte Strukturen in lokalen Store-Dateien abbildet, skalieren tiefe lokale Traversierungen exzellent -- gleichzeitig verteuert genau diese physische Verkettung den laufenden Massenimport und erschwert die automatische Verteilung eines einzigen großen Graphen über viele unabhängige Schreibknoten.
+Der Praxisvergleich zeigt, dass viele Stärken und Schwächen dieselbe Ursache haben. Weil Neo4j Beziehungen als fest verzeigerte Strukturen in lokalen Store-Dateien speichert, skalieren tiefe lokale Traversierungen sehr gut. Genau diese physische Verkettung macht aber den Massenimport im laufenden Betrieb teurer und erschwert es, einen einzelnen großen Graphen automatisch auf viele unabhängige Schreibknoten zu verteilen.
