@@ -55,21 +55,16 @@
         ]);
       in
       {
-        packages.default = pkgs.stdenvNoCC.mkDerivation {
-          pname = "db-paper";
-          version = "0.1.0";
-          src = self;
-          nativeBuildInputs = [ tex ];
-          buildPhase = ''
-            export HOME=$(mktemp -d)
-            pdflatex -interaction=nonstopmode main.tex
-            biber main
-            pdflatex -interaction=nonstopmode main.tex
-            pdflatex -interaction=nonstopmode main.tex
-          '';
-          installPhase = ''
-            install -Dm644 main.pdf $out/main.pdf
-          '';
+        # `nix run` compiles main.pdf in the current directory
+        apps.default = {
+          type = "app";
+          program = "${pkgs.writeShellApplication {
+            name = "build-paper";
+            runtimeInputs = [ tex ];
+            text = ''
+              latexmk -pdf -interaction=nonstopmode main.tex
+            '';
+          }}/bin/build-paper";
         };
 
         devShells.default = pkgs.mkShell {
