@@ -3,9 +3,9 @@
 %% Dokumentenklasse
 \documentclass[%
     paper=a4,           % DIN A4
-    12pt,               % Schriftgröße 12
-    parskip=full,       % eine Zeile Absatzabstand
-    oneside             % einseitig
+    11pt,               % Schriftgröße 11pt (skaliert für Helvetica gem. DHBW-Leitlinie)
+    parskip=half-,      % halbe Zeile Absatzabstand ohne Extra-Streckung
+    oneside,            % einseitig
     listof=totoc,		% alle Verzeichnisse in ToC einbinden
     bibliography=totoc,
     toc=listof,
@@ -26,17 +26,22 @@
 %% Seiteneinstellungen
 % Ränder
 \usepackage[
-    left=2.5cm,
-    right=2.5cm,
-    bottom=4cm,
-    top=4cm
+    left=2.25cm,
+    right=2.25cm,
+    top=2.35cm,
+    bottom=2.2cm,
+    headheight=38pt,
+    headsep=8pt,
+    footskip=20pt
 ]{geometry}
 
-\usepackage[onehalfspacing]{setspace}   % Zeilenabstand
+\usepackage{setspace}                   % Zeilenabstand
+\setstretch{1.18}
 
 % Schriftart
-\usepackage{helvet}     % Arial like
+\usepackage[scaled=0.87]{helvet}        % Arial like, skaliert für DHBW-Proportionen
 \renewcommand{\familydefault}{\sfdefault}
+\emergencystretch=1.5em
 
 % Kopf- und Fußzeile
 \usepackage[headsepline=1pt, footsepline=1pt]{scrlayer-scrpage}
@@ -45,10 +50,10 @@
 \ifDocType{T3\_3100}{%
     % kein Logo bei T3100
 }{%
-    \lohead{\includegraphics[height=1.5cm]{logo-company.png}}
+    \lohead{\includegraphics[height=1.1cm]{logo-company.png}}
 }
 \chead{}
-\rohead{\includegraphics[height=1.6cm]{resources/images/logo-dhbw.png}}
+\rohead{\includegraphics[height=1.15cm]{resources/images/logo-dhbw.png}}
 \newcommand{\documentTypePhrase}{%
 	\IfStrEqCase{\documentType}{%
 		{T3\_1000}{Projektarbeit T1000}%
@@ -77,16 +82,23 @@
 \usepackage{tikz}                   % für komplexe Bilderstellung
 \usetikzlibrary{arrows.meta,fit,positioning,shapes.geometric}
 \usepackage{tabularx}               % Tabellen
+\usepackage{booktabs}               % Wissenschaftliche Tabellenlinien
+\usepackage{array}                  % Erweiterte Spaltendefinitionen
 \usepackage{pdfpages}               % PDF Dateien / Seiten
 \usepackage{float}                  % Floating Darstellung
 \usepackage{xcolor}                 % Farben
-\usepackage{acronym}                % Abkürzungen, nur die Verwendeten: \usepackage[printonlyused]{acronym}
+\usepackage[printonlyused]{acronym} % Abkürzungen, nur verwendete Einträge ausgeben
 \usepackage{amsfonts}               % Mathematische Schriftart der American Mathematical Society
 \usepackage{amsmath}                % Mathematische Schriftzeichen der American Mathematical Society
 \usepackage{fancyvrb}               % [für Quelltext]
 \usepackage{xurl}                   % URL Umbruch
 \usepackage{pdflscape}              % Querformat
 \usepackage{enumitem}               % Aufzählungsstile
+\setlist{itemsep=1.5pt, topsep=3pt, parsep=0pt, partopsep=0pt}
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{5pt}
+\setlength{\belowcaptionskip}{2pt}
 
 %% Bibliographie
 \usepackage[
@@ -130,7 +142,7 @@
 \definecolor{string}{HTML}{DB9418}
 \lstset{%
     backgroundcolor=\color{background},
-    basicstyle=\ttfamily\footnotesize,
+    basicstyle=\ttfamily\scriptsize,
     breakatwhitespace=false,
     breakautoindent=true,
     breaklines=true,
@@ -138,7 +150,7 @@
     commentstyle=\color{comment},
     keepspaces=true,
     keywordstyle=\color{keyword},
-    morekeywords={var}
+    morekeywords={var},
     numbers=left,
     numbersep=1em,
     numberstyle=\tiny,
@@ -149,8 +161,16 @@
     stepnumber=1,
     stringstyle=\color{string},
     tabsize=2,
+    literate={ä}{{\"a}}1 {ö}{{\"o}}1 {ü}{{\"u}}1 {Ä}{{\"A}}1 {Ö}{{\"O}}1 {Ü}{{\"U}}1 {ß}{{\ss}}1
 }
-\lstloadlanguages{PHP,python,java,C,C++,bash}
+\lstloadlanguages{PHP,python,java,C,C++,bash,SQL}
+\lstdefinelanguage{Cypher}{
+    morekeywords={MATCH,OPTIONAL,WHERE,RETURN,WITH,UNWIND,CREATE,MERGE,SET,DELETE,DETACH,ORDER,BY,DESC,ASC,LIMIT,CALL,YIELD,IN,TRANSACTIONS,OF,ROWS,LOAD,CSV,HEADERS,FROM,AS,DISTINCT,NOT,EXISTS,AND,OR,COUNT,SUM,ROUND,CONSTRAINT,FOR,REQUIRE,IS,UNIQUE,INDEX,ON,IF,EXISTS,RANGE,POINT,TEXT,USE,STREAM,WRITE,DROP,PROJECT,REMOVE,UNION,ALL,CASE,WHEN,THEN,ELSE,END,COALESCE,NULL},
+    sensitive=false,
+    morecomment=[l]{//},
+    morestring=[b]',
+    morestring=[b]"
+}
 \renewcommand\lstlistingname{Skript}
 \renewcommand\lstlistlistingname{Skriptverzeichnis}
 \def\lstlistingautorefname{Skript}
@@ -161,10 +181,10 @@
 \addtokomafont{section}{\color{chapterBlue}}
 \addtokomafont{subsection}{\color{chapterBlue}}
 \addtokomafont{subsubsection}{\color{chapterBlue}}
-\RedeclareSectionCommand[beforeskip=0pt,afterindent=false,afterskip=1em]{chapter}
-\RedeclareSectionCommand[beforeskip=0pt,afterindent=false,afterskip=1em]{section}
-\RedeclareSectionCommand[beforeskip=0pt,afterindent=false,afterskip=1em]{subsection}
-\RedeclareSectionCommand[beforeskip=0pt,afterindent=false,afterskip=1em]{subsubsection}
+\RedeclareSectionCommand[beforeskip=0pt,afterindent=false,afterskip=0.8em]{chapter}
+\RedeclareSectionCommand[beforeskip=1.2ex plus 0.3ex minus 0.2ex,afterindent=false,afterskip=0.5ex]{section}
+\RedeclareSectionCommand[beforeskip=1.0ex plus 0.2ex minus 0.1ex,afterindent=false,afterskip=0.4ex]{subsection}
+\RedeclareSectionCommand[beforeskip=0.8ex plus 0.2ex minus 0.1ex,afterindent=false,afterskip=0.3ex]{subsubsection}
 
 %% Caption Style (Bsp.: Bilderunterschrift)
 \addtokomafont{caption}{\small}

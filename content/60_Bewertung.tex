@@ -1,0 +1,50 @@
+%!TEX root = ../main.tex
+
+\chapter{Typische Anwendungsgebiete sowie Vor- und Nachteile}
+
+Auf Basis der Architekturuntersuchung und der empirischen Messwerte lassen sich die Einsatzgrenzen von Neo4j gegenüber anderen Datenbankparadigmen präzise abstecken.
+
+\section{Typische Anwendungsgebiete und Abgrenzung}
+
+Graphdatenbanken entfalten ihren höchsten Nutzen in Domänen, in denen die Aussagekraft der Daten wesentlich in mehrstufigen, dynamischen Verknüpfungen liegt \cite{robinson2015graph,besta2023demystifying}:
+\begin{itemize}
+	\item \textbf{Betrugserkennung und Forensik:} Aufdeckung verdeckter Eigentümerstrukturen (wie bei den Panama Papers \cite{icij2016panama}), verschleierter Geldflüsse oder Betrugsringe über gemeinsam genutzte Geräte, Konten, IP-Adressen und zyklische Empfehlungsgeflechte.
+	\item \textbf{Echtzeit-Empfehlungssysteme:} Personalisierte Kauf-, Inhalts- und Kontaktvorschläge auf Basis gemeinsamer Bestellhistorien, Bewertungen und sozialer Nähe, die sich im Graphen ohne kostspielige Multi-Join-Kaskaden zur Laufzeit berechnen lassen.
+	\item \textbf{Lieferketten-, Logistik- und Netzwerkanalyse:} Routenoptimierung in multimodalen Verkehrsnetzen, Ausfall- und Impact-Analysen bei Lieferanten- oder Infrastrukturstörungen sowie Abhängigkeitsgraphen im IT-Betrieb.
+	\item \textbf{Wissensgraphen und GraphRAG:} Vernetzte Wissensbasen (\emph{Knowledge Graphs}) dienen zunehmend als strukturierter Fakten- und Beziehungskontext für große Sprachmodelle (\emph{Retrieval-Augmented Generation}), um komplexe Zusammenhänge nachvollziehbar abzufragen.
+	\item \textbf{Identity and Access Management:} Abbildung feingranularer Berechtigungsbäume über Organisationseinheiten, Rollen, Gruppen und vererbte Zugriffsrechte.
+\end{itemize}
+
+Umgekehrt eignet sich Neo4j nur eingeschränkt für Arbeitslasten ohne ausgeprägte Beziehungsnavigation \cite{robinson2015graph}: Klassische buchhalterische Systeme der Online-Transaktionsverarbeitung (\ac{OLTP}) mit wenigen festen Verknüpfungen, hochfrequente Zeitreihen- und Sensordatenströme sowie reine Massendatenauswertungen mittels \ac{OLAP} über vollständige Tabellen erreichen in relationalen oder spaltenorientierten Systemen häufig höhere Schreibdurchsätze, einfachere Partitionierbarkeit und reifere Ökosystem-Integration.
+
+\section{Zusammenfassende Bewertung der Vor- und Nachteile}
+
+Tabelle~\ref{tab:pros-cons} verdichtet die zentralen Stärken und Schwächen von Neo4j und verknüpft sie unmittelbar mit den architektonischen Ursachen und Projektergebnissen.
+
+\begin{table}[htbp]
+	\centering
+	\caption{Gegenüberstellung der wesentlichen Vor- und Nachteile von Neo4j im Projektkontext.}
+	\label{tab:pros-cons}
+	\begin{tabularx}{\textwidth}{@{}p{0.48\textwidth}p{0.48\textwidth}@{}}
+		\toprule
+		\textbf{Vorteile} & \textbf{Nachteile und Grenzen} \\
+		\midrule
+		\textbf{Beziehungen erster Klasse:} Direkte Verweise (\emph{Index-free Adjacency}) liefern nahezu datenbankgrößen-unabhängige Traversierungen (4,2$\times$ schneller bei L, Tiefe~5). &
+		\textbf{Langsamer Online-Massenimport:} Transaktionales \texttt{LOAD CSV} mit \texttt{MERGE} war 2,9--5,5$\times$ langsamer als PostgreSQL \texttt{COPY}; schneller Bulk-Import erfordert Offline-Betrieb. \\
+		\addlinespace
+		\textbf{Ausdrucksstarke Abfragesprache:} Cypher/\ac{ISO}-\ac{GQL} drückt variable Pfade kompakt aus (1 statt 12~Codezeilen beim Werbenetz). &
+		\textbf{Supernode-Sensitivität:} Knoten mit extrem vielen Kanten (z.\,B.\ Bestseller) erhöhen auch bei direkter Adjazenz den Traversierungsaufwand spürbar. \\
+		\addlinespace
+		\textbf{Starke Konsistenzgarantien:} Volle lokale \ac{ACID}-Transaktionen (Lock-Manager + \ac{WAL}) sowie konsensgesichertes \ac{CP}-Clustering über Raft und Bookmarks. &
+		\textbf{Komplexe horizontale Skalierung:} Allgemeines Graph-Sharding ist NP-schwer; Kanten über Rechnergrenzen hinweg zerstören lokale Zeigersprünge. \\
+		\addlinespace
+		\textbf{Integrierte Graph Analytics:} Die \ac{GDS}-Bibliothek führt PageRank, Louvain, Dijkstra oder Betweenness direkt auf In-Memory-Projektionen aus. &
+		\textbf{Funktionsgrenzen der Community Edition:} Clusterbetrieb, Multi-Datenbank-Hosting, \ac{RBAC} und Neo4j Bloom sind Enterprise/Aura vorbehalten. \\
+		\addlinespace
+		\textbf{Schemaoptionalität und Speichereffizienz:} Flexible Erweiterung um neue Labels/Kanten; bei L 15,0\,\% geringerer Dateibedarf durch Entfall von Join-Tabellen. &
+		\textbf{Basis-Overhead und Einarbeitung:} Rund 5\,ms Fixlatenz bremsen kleinste Abfragen gegenüber gecachtem \ac{SQL}; Modellierung erfordert Umdenken. \\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+Besonders deutlich zeigt der Praxisvergleich, dass viele Stärken und Schwächen zwei Seiten derselben Medaille darstellen: Gerade weil Neo4j Beziehungen als fest verzeigerte Strukturen in lokalen Store-Dateien abbildet, skalieren tiefe lokale Traversierungen exzellent -- gleichzeitig verteuert genau diese physische Verkettung den laufenden Massenimport und erschwert die automatische Verteilung eines einzigen großen Graphen über viele unabhängige Schreibknoten.

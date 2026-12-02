@@ -1,18 +1,18 @@
 %!TEX root = ../main.tex
 
-\chapter{Architektur und Datenhaltung}
+\chapter{Systemarchitektur, Datenhaltung und Datenbankmanagement}
 
 \section{Architektonischer Aufbau}
 
-Neo4j verbindet eine Cypher-Abfrageverarbeitung mit einer nativen Graphspeicherung und einer Transaktionsschicht. Eine Clientanwendung sendet eine deklarative Cypher-Anfrage an das \ac{DBMS}. Neo4j zerlegt und prüft die Anfrage zunächst syntaktisch. Danach wählt der kostenbasierte Planner anhand von Indizes, Constraints und gespeicherten Statistiken einen logischen Ausführungsplan. Der Runtime übersetzt diesen Plan in physische Operatoren und führt ihn gegen die Speicherschicht aus \cite{neo4j2026queryplans}. Diese Trennung erlaubt es, die physische Ausführung zu ändern, ohne die deklarative Anfrage anzupassen.
+Neo4j verbindet eine Cypher-Abfrageverarbeitung mit einer nativen Graphspeicherung, einer Transaktionsschicht und modularen Erweiterungen. Eine Clientanwendung -- etwa der Neo4j Browser, das Kommandozeilenwerkzeug \texttt{cypher-shell} oder ein Anwendungstreiber -- kommuniziert mit dem Server über das binäre Bolt-Protokoll (Standardport~7687) oder über \ac{HTTP} (Port~7474) \cite{neo4j2026overview}. Die sentenzierte Cypher-Anfrage wird zunächst syntaktisch zerlegt und geprüft. Danach wählt der kostenbasierte Planner anhand von Indizes, Constraints und gespeicherten Graphstatistiken einen logischen Ausführungsplan. Der Runtime übersetzt diesen Plan in physische Operatoren und führt ihn gegen die Speicherschicht aus \cite{neo4j2026queryplans}. Diese Trennung erlaubt es, die physische Ausführung zu optimieren, ohne die deklarative Anfrage anzupassen.
 
-Der Ausführungsplan sucht in der Regel zuerst geeignete Startknoten. Dafür kann Neo4j einen Index verwenden oder Knoten mit einem bestimmten Label durchsuchen. Anschließend folgen Expand-Operatoren den gespeicherten Beziehungen. Besta et al. ordnen Neo4j deshalb als native, auf das \ac{LPG}-Modell spezialisierte Graphdatenbank ein \cite{besta2023demystifying}. Anders als ein Graphaufsatz auf einem relationalen oder dokumentorientierten Backend bildet Neo4j die Nachbarschaften direkt in seiner eigenen Speicherschicht ab.
+Der Ausführungsplan sucht in der Regel zuerst geeignete Startknoten. Dafür kann Neo4j einen Index verwenden oder Knoten mit einem bestimmten Label durchsuchen. Anschließend folgen Expand-Operatoren den gespeicherten Beziehungen. Besta et al.\ ordnen Neo4j deshalb als native, auf das \ac{LPG}-Modell spezialisierte Graphdatenbank ein \cite{besta2023demystifying}. Anders als ein Graphaufsatz auf einem relationalen oder dokumentorientierten Backend bildet Neo4j die Nachbarschaften direkt in seiner eigenen Speicherschicht ab. Ergänzend lässt sich der Funktionsumfang über Plugins innerhalb derselben \ac{JVM} erweitern: Die Bibliothek \ac{APOC} stellt Hilfsprozeduren etwa für Stapelimporte bereit, während die \ac{GDS}-Bibliothek speicherresidente Graphprojektionen für analytische Algorithmen verwaltet \cite{neo4j2026gds}.
 
 Abbildung~\ref{fig:query-processing} fasst den Weg einer Anfrage von der Clientanwendung bis zur Speicherschicht zusammen.
 
 \begin{figure}[htbp]
 	\centering
-	\resizebox{0.98\linewidth}{!}{%
+	\resizebox{0.92\linewidth}{!}{%
 		\begin{tikzpicture}[
 			stage/.style={draw=chapterBlue, fill=blue!7, thick, rounded corners=2pt, align=center, minimum width=25mm, minimum height=14mm, inner sep=4pt},
 			flow/.style={-{Latex[length=2.3mm]}, draw=chapterBlue, thick},
@@ -36,14 +36,15 @@ Abbildung~\ref{fig:query-processing} fasst den Weg einer Anfrage von der Clienta
 
 \section{Physische Datenorganisation}
 
-Die Forschung beschreibt Neo4js klassische Speicherorganisation als record-basiert. Knoten-, Beziehungs- und Eigenschaftsrecords enthalten Kennungen und Verweise auf zusammengehörige Records. Ein Knoten verweist auf seine angrenzenden Beziehungen; ein Beziehungsrecord verweist wiederum auf die beiden verbundenen Knoten und auf weitere Beziehungen in deren Nachbarschaften. Große Eigenschaftswerte liegen in getrennten dynamischen Bereichen. Eine Anfrage muss Eigenschaften daher nur laden, wenn sie diese tatsächlich auswertet \cite{besta2023demystifying}.
+Die Forschung beschreibt Neo4js klassische Speicherorganisation als record-basiert. Knoten-, Beziehungs- und Eigenschaftsrecords besitzen feste Datensatzgrößen und enthalten Kennungen sowie direkte physische Zeiger (Record-Offsets) auf zusammengehörige Records. Ein Knoten verweist auf seine erste angrenzende Beziehung; ein Beziehungsrecord verweist wiederum auf die beiden verbundenen Knoten und über doppelt verkettete Zeiger auf die jeweils nächste und vorherige Beziehung beider Endknoten. Große Eigenschaftswerte wie lange Zeichenketten oder Arrays liegen in getrennten dynamischen Bereichen. Eine Anfrage muss Eigenschaften daher nur laden, wenn sie diese tatsächlich auswertet \cite{besta2023demystifying}.
 
-Direkte Verweise ermöglichen eine indexfreie Nachbarschaft: Nachdem Neo4j einen Startknoten gefunden hat, folgt es den gespeicherten Verweisen, ohne für jeden Schritt einen globalen Index abzufragen. Der Aufwand einer Traversierung hängt damit vor allem vom besuchten Teilgraphen und nicht unmittelbar von der Gesamtzahl aller Knoten ab \cite{besta2023demystifying}. Der Begriff \emph{indexfrei} gilt jedoch nur für das Folgen von Beziehungen. Um einen Startknoten über ein Label oder einen Eigenschaftswert zu finden, bleiben Indizes relevant. Zudem können Cache-Fehler und Datenträgerzugriffe die Laufzeit erhöhen, wenn die benötigten Records nicht im Arbeitsspeicher liegen.
+Direkte Verweise ermöglichen eine indexfreie Nachbarschaft (\emph{Index-free Adjacency}): Nachdem Neo4j einen Startknoten gefunden hat, folgt die Engine den gespeicherten Adressverweisen mit konstantem Zeitaufwand $\mathcal{O}(1)$ je Kante, ohne für jeden Traversierungsschritt einen globalen B-Baum-Index abzufragen. Der Aufwand einer Traversierung hängt damit primär vom besuchten lokalen Teilgraphen und nicht unmittelbar von der Gesamtzahl aller Knoten ab \cite{besta2023demystifying,robinson2015graph}. Der Begriff \emph{indexfrei} gilt jedoch nur für das Verfolgen von Beziehungen. Um Startknoten über ein Label oder einen Eigenschaftswert zu lokalisieren, bleiben Indizes unverzichtbar. Zudem bremsen sogenannte \emph{Supernodes} -- Knoten mit extrem hohem Kantengrad, wie etwa populäre Bestsellerprodukte -- auch direkte Traversierungen, wenn tausende angrenzende Beziehungsrecords inspiziert werden müssen. Cache-Fehler und Datenträgerzugriffe erhöhen die Laufzeit zusätzlich, sobald benötigte Records nicht im Arbeitsspeicher liegen \cite{robinson2015graph}.
 
 Abbildung~\ref{fig:record-storage} abstrahiert die direkten Verweise der klassischen record-basierten Organisation.
 
 \begin{figure}[htbp]
 	\centering
+	\resizebox{0.78\linewidth}{!}{%
 	\begin{tikzpicture}[
 		record/.style={draw=chapterBlue, fill=blue!7, thick, rounded corners=2pt, align=left, minimum width=37mm, minimum height=21mm, font=\footnotesize, inner sep=5pt},
 		property/.style={draw=orange!70!black, fill=orange!8, rounded corners=2pt, align=center, minimum width=42mm, minimum height=13mm, font=\footnotesize},
@@ -59,23 +60,25 @@ Abbildung~\ref{fig:record-storage} abstrahiert die direkten Verweise der klassis
 		\draw[pointer, dashed] (node-a.south) -- (properties.west);
 		\draw[pointer, dashed] (relationship.south) -- (properties.north);
 		\draw[pointer, dashed] (node-b.south) -- (properties.east);
-	\end{tikzpicture}
+	\end{tikzpicture}%
+	}
 	\caption{Vereinfachte record-basierte Datenorganisation mit direkten Verweisen. Eigene Darstellung in Anlehnung an \cite{besta2023demystifying,neo4j2026storeformats}.}
 	\label{fig:record-storage}
 \end{figure}
 
-Die konkrete Anordnung hängt von Edition und Store-Format ab. Ältere sowie weiterhin unterstützte Record-Formate organisieren Graphdaten in verketteten Strukturen. Das aktuelle Block-Format der Enterprise Edition legt häufig gemeinsam benötigte Knoten-, Beziehungs- und Eigenschaftsdaten dagegen möglichst nah beieinander ab. Kleine Werte speichert es direkt; wachsende Entitäten und große Werte verschiebt es in dynamische Bereiche. Für Knoten mit sehr vielen Beziehungen nutzt es baumbasierte Strukturen, die nach Beziehungstyp und Richtung ordnen \cite{neo4j2026storeformats}. Die wissenschaftlich beschriebene Record-Architektur erklärt somit das Grundprinzip der direkten Adjazenz, während die aktuelle Implementierung die physische Anordnung weiterentwickelt.
+Die konkrete Anordnung hängt von Edition und Store-Format ab. Ältere sowie weiterhin unterstützte Record-Formate (wie das \texttt{aligned}-Format der Community Edition) organisieren Graphdaten in verketteten Strukturen mit festen Datensatzgrößen. Das Block-Format der Enterprise Edition legt häufig gemeinsam benötigte Knoten-, Beziehungs- und Eigenschaftsdaten dagegen in kompakten Blöcken möglichst nah beieinander ab, um die CPU-Cache-Lokalität zu verbessern. Kleine Werte speichert es direkt im Block; wachsende Entitäten und große Werte verschiebt es in dynamische Bereiche. Für Supernodes mit vielen Beziehungen nutzt die Speicherschicht zudem baumbasierte Strukturen (\emph{Relationship Groups}), die Beziehungen nach Typ und Richtung getrennt indizieren \cite{neo4j2026storeformats}. Die wissenschaftlich beschriebene Record-Architektur erklärt somit das Grundprinzip der direkten Adjazenz, während aktuelle Store-Formate die physische Lokalität weiter optimieren.
 
 \section{Persistenz und Wiederherstellung}
 
-Neo4j speichert den Graphen dauerhaft in Store-Dateien und schützt Änderungen mit einem Write-ahead-Transaktionsprotokoll. Dieses Protokoll erfasst die Änderungen einer Transaktion an Daten, Indizes und Constraints. Erst ein erfolgreicher Commit macht die Transaktion dauerhaft. Store-Seiten können zunächst verändert im Page Cache verbleiben, weil das Transaktionsprotokoll die noch nicht ausgeschriebenen Änderungen absichert und das \ac{DBMS} so die \ac{ACID}-Eigenschaft der Dauerhaftigkeit erfüllt \cite{neo4j2026internals}.
+Neo4j speichert den Graphen dauerhaft in Store-Dateien und schützt Änderungen mit einem Write-ahead-Transaktionsprotokoll (\ac{WAL}). Dieses Protokoll erfasst alle logischen Änderungen einer Transaktion an Knoten, Beziehungen, Eigenschaften, Indizes und Constraints sequenziell auf dem persistenten Datenträger. Erst ein erfolgreicher Commit nach dem Schreiben des Protokolleintrags macht die Transaktion dauerhaft. Store-Seiten können zunächst verändert im Page Cache verbleiben, weil das Transaktionsprotokoll die noch nicht ausgeschriebenen Änderungen absichert und das \ac{DBMS} so die \ac{ACID}-Eigenschaft der Dauerhaftigkeit erfüllt \cite{neo4j2026internals}.
 
-Ein Checkpoint schreibt ausstehende Änderungen aus dem flüchtigen Speicher in die Store-Dateien. Nach einem Absturz liest Neo4j das Protokoll ab dem letzten Checkpoint und wiederholt bestätigte Transaktionen, deren Änderungen noch nicht vollständig im Store vorliegen. Regelmäßige Checkpoints begrenzen daher die für eine Wiederherstellung nötige Protokollmenge. Erst danach darf Neo4j ältere Protokolldateien entfernen \cite{neo4j2026checkpointing}. Dieser Ablauf trennt die schnelle Transaktionsbestätigung vom späteren, gebündelten Schreiben der Datenseiten, ohne die Dauerhaftigkeit bestätigter Änderungen aufzugeben.
+Ein periodischer Checkpoint schreibt ausstehende geänderte Seiten aus dem flüchtigen Page Cache gebündelt in die Store-Dateien. Nach einem unerwarteten Absturz liest Neo4j das Transaktionsprotokoll ab dem letzten abgeschlossenen Checkpoint und wiederholt alle bestätigten Transaktionen, deren Änderungen noch nicht vollständig im Store vorliegen. Regelmäßige Checkpoints begrenzen daher die für eine Wiederherstellung nötige Protokollmenge und -zeit. Erst nachdem ein Checkpoint abgeschlossen ist, darf Neo4j ältere Protokolldateien gemäß konfigurierter Aufbewahrungsrichtlinien entfernen (\emph{Log Pruning}) \cite{neo4j2026checkpointing}. Dieser Ablauf trennt die latenzkritische Transaktionsbestätigung vom späteren, wahlfreien Schreiben der Datenseiten, ohne die Dauerhaftigkeit bestätigter Änderungen aufzugeben.
 
 Abbildung~\ref{fig:transaction-recovery} stellt den Zusammenhang zwischen Commit, Page Cache, Checkpoint und Wiederherstellung dar.
 
 \begin{figure}[htbp]
 	\centering
+	\resizebox{0.76\linewidth}{!}{%
 	\begin{tikzpicture}[
 		component/.style={draw=chapterBlue, fill=blue!7, thick, rounded corners=2pt, align=center, minimum width=34mm, minimum height=14mm, inner sep=4pt},
 		store/.style={draw=green!50!black, fill=green!8, thick, rounded corners=2pt, align=center, minimum width=38mm, minimum height=14mm, inner sep=4pt},
@@ -93,7 +96,8 @@ Abbildung~\ref{fig:transaction-recovery} stellt den Zusammenhang zwischen Commit
 		\draw[flow] (transaction) -- (cache);
 		\draw[flow] (cache) -- (store);
 		\draw[recovery] (log.south) -- node[right, fill=white, inner sep=1pt, font=\scriptsize] {Recovery} (store.north);
-	\end{tikzpicture}
+	\end{tikzpicture}%
+	}
 	\caption{Transaktionsprotokoll, Checkpoint und Wiederherstellung. Eigene Darstellung in Anlehnung an \cite{neo4j2026internals,neo4j2026checkpointing}.}
 	\label{fig:transaction-recovery}
 \end{figure}
@@ -106,7 +110,7 @@ Abbildung~\ref{fig:memory-architecture} grenzt die Speicherbereiche des Servers 
 
 \begin{figure}[htbp]
 	\centering
-	\resizebox{0.92\linewidth}{!}{%
+	\resizebox{0.80\linewidth}{!}{%
 	\begin{tikzpicture}[
 		memory/.style={draw=chapterBlue, fill=blue!7, thick, rounded corners=2pt, align=center, minimum width=34mm, minimum height=16mm, inner sep=4pt},
 		store/.style={draw=green!50!black, fill=green!8, thick, rounded corners=2pt, align=center, minimum width=58mm, minimum height=15mm, inner sep=4pt},
@@ -127,6 +131,33 @@ Abbildung~\ref{fig:memory-architecture} grenzt die Speicherbereiche des Servers 
 	\label{fig:memory-architecture}
 \end{figure}
 
-Neben dem Page Cache nutzt Neo4j den Heap der \ac{JVM} für Java-Objekte sowie für Teile der Anfrage- und Transaktionsverarbeitung. Während einer Transaktion liegen noch nicht bestätigte Änderungen, Zwischenergebnisse und Resultate im Speicher. Native beziehungsweise Off-Heap-Bereiche ergänzen den Heap; die automatische Speicherbereinigung der \ac{JVM} erfasst sie nicht. Große Pfadsuchen, Sortierungen oder Aggregationen können deshalb erheblichen Speicher beanspruchen. Begrenzungen pro Transaktion und für alle gleichzeitig laufenden Transaktionen verhindern, dass einzelne Anfragen den Server vollständig auslasten \cite{neo4j2026memory}.
+Neben dem Page Cache nutzt Neo4j den Heap der \ac{JVM} für Java-Objekte sowie für Teile der Anfrage- und Transaktionsverarbeitung. Während einer Transaktion liegen noch nicht bestätigte Änderungen, Zwischenergebnisse und Resultate im Speicher. Native beziehungsweise Off-Heap-Bereiche ergänzen den Heap und unterliegen nicht der automatischen Speicherbereinigung (\emph{Garbage Collection}) der \ac{JVM}. Große Pfadsuchen, Sortierungen, Hash-Tabellen oder In-Memory-Projektionen der \ac{GDS}-Bibliothek können deshalb erheblichen Speicher beanspruchen. Konfigurierbare Speicherobergrenzen pro Transaktion sowie für die Summe aller gleichzeitig laufenden Transaktionen verhindern, dass einzelne Anfragen den Server vollständig erschöpfen \cite{neo4j2026memory}.
 
-Passt der aktive Datenbestand einschließlich der relevanten Indizes in den Page Cache, bedient Neo4j nach der Aufwärmphase den größten Teil der Lesezugriffe aus dem \ac{RAM}. Die Daten bleiben trotzdem persistent, da der Cache lediglich Store-Seiten zwischenspeichert. Neo4j kombiniert somit datenträgergestützte Dauerhaftigkeit mit speicherbasierter Beschleunigung, statt zwischen einer reinen Disk- und einer reinen In-Memory-Architektur zu wählen.
+Passt der aktive Datenbestand einschließlich der relevanten Indizes in den Page Cache, bedient Neo4j nach der Aufwärmphase den größten Teil der Lesezugriffe direkt aus dem \ac{RAM}. Die Daten bleiben trotzdem persistent, da der Cache lediglich Store-Seiten zwischenspeichert. Neo4j kombiniert somit datenträgergestützte Dauerhaftigkeit mit speicherbasierter Beschleunigung, statt zwischen einer reinen Disk- und einer reinen In-Memory-Architektur zu wählen.
+
+\section{Aufgaben des Datenbankmanagementsystems und Transaktionssteuerung}
+
+Über die reine Speicherschicht hinaus übernimmt Neo4j die zentralen Verwaltungsfunktionen eines vollwertigen \ac{DBMS}: Transaktions- und Nebenläufigkeitskontrolle, Schema- und Integritätssicherung, Indexverwaltung sowie Mandanten-, Sicherheits- und Betriebsmanagement.
+
+\subsection{Transaktionsisolation, Sperrprotokoll und Deadlock-Erkennung}
+
+Neo4j gewährleistet bei schreibenden und lesenden Zugriffen auf einer Instanz vollständige \ac{ACID}-Garantien. Die Standard-Isolationsstufe ist \texttt{READ COMMITTED} \cite{neo4j2026concurrency}. Lesende Operationen sehen ausschließlich Datenstände von Transaktionen, die zum Lesezeitpunkt bereits abgeschlossen (\emph{committed}) sind; unbestätigte Zwischenzustände (\emph{Dirty Reads}) bleiben vollständig verborgen. Dabei arbeitet Neo4j ohne Lesesperren, sodass Lesezugriffe Schreibtransaktionen nicht blockieren und umgekehrt Schreibvorgänge Lesezugriffe nicht durch Sperrwartezeiten ausbremsen.
+
+Zur Synchronisation konkurrierender Schreibzugriffe setzt Neo4j einen pessimistischen Lock-Manager ein \cite{neo4j2026concurrency}. Verändert eine Transaktion über Klauseln wie \texttt{CREATE}, \texttt{SET}, \texttt{MERGE} oder \texttt{DETACH DELETE} Eigenschaften oder Strukturen, erwirbt sie vorab exklusive Schreibsperren auf die betroffenen Knoten- und Beziehungsrecords. Beim Anlegen oder Entfernen einer Beziehung werden zusätzlich beide beteiligten Endknoten gesperrt, um die strukturelle Konsistenz der doppelt verketteten Beziehungsketten zu wahren und das Entstehen verwaister Kanten auszuschließen. Ein konkurrierender Schreibversuch auf denselben Record wartet, bis die haltende Transaktion per Commit abgeschlossen oder per Rollback zurückgesetzt wird. Dadurch verhindert das \ac{DBMS} verlorene Aktualisierungen (\emph{Lost Updates}) etwa bei gleichzeitigen Lagerbestandsabbuchungen.
+
+Da mehrere Transaktionen Sperren in unterschiedlicher Reihenfolge anfordern können, können zyklische Wartebeziehungen (\emph{Deadlocks}) entstehen. Neo4j erkennt solche Zyklen automatisch auf einem internen Wait-for-Graphen, bricht eine der beteiligten Transaktionen mit einer expliziten Deadlock-Ausnahme ab und rollt deren Änderungen vollständig zurück, sodass der Client die Operation sicher wiederholen kann \cite{neo4j2026concurrency}.
+
+\subsection{Schema-, Integritäts- und Indexverwaltung}
+
+Obwohl das \ac{LPG}-Datenmodell grundsätzlich schemaoptional arbeitet, stellt das \ac{DBMS} deklarative Integritäts- und Zugriffsstrukturen bereit, die vor jedem Commit geprüft werden \cite{neo4j2026internals,neo4j2026concepts}:
+\begin{itemize}
+	\item \textbf{Constraints:} Uniqueness-Constraints erzwingen die Eindeutigkeit von Attributwerten je Label (z.\,B.\ \texttt{Customer.customerId}) und verhindern Dubletten bereits auf Ebene der Transaktionsausführung. In der Enterprise Edition stehen darüber hinaus Property-Existence-, Node-/Relationship-Key- sowie Property-Type-Constraints zur Verfügung.
+	\item \textbf{Indizes:} Uniqueness-Constraints legen automatisch einen unterstützenden Range-Index an. Darüber hinaus verwaltet Neo4j standardmäßig interne Token-Lookup-Indizes für Knotenlabels und Beziehungstypen sowie explizite Range-Indizes (für Bereichs- und Gleichheitsvergleiche), Text-Indizes (für Teilstring-Prädikate), Point-Indizes (für georäumliche Distanzen) und Vektorindizes (für Ähnlichkeitssuchen) \cite{neo4j2026concepts}.
+\end{itemize}
+Der Abfrageplaner nutzt die vom \ac{DBMS} geführten Statistiken über Label-Kardinalitäten, Beziehungshäufigkeiten und Indexselektivitäten, um die optimale Zugriffsstrategie -- etwa zwischen Index-Suche, Label-Scan und Beziehungs-Scan -- dynamisch zu wählen \cite{neo4j2026queryplans}.
+
+\subsection{Systemkatalog, Zugriffskontrolle und Laufzeitdiagnose}
+
+Verwaltungsmetadaten trennt Neo4j architektonisch von den Fachdaten über eine dedizierte \texttt{system}-Datenbank \cite{neo4j2026overview,neo4j2026auth}. In diesem Systemkatalog verwaltet das \ac{DBMS} Benutzerkonten, Authentifizierungsdaten, aktive Datenbanken sowie -- in der Enterprise Edition -- feingranulare Berechtigungen mittels \ac{RBAC} bis hinunter auf einzelne Labels, Beziehungstypen und Properties \cite{neo4j2026auth}. Während die Community Edition auf genau eine Fachdatenbank (\texttt{neo4j}) neben \texttt{system} beschränkt bleibt, unterstützt die Enterprise Edition das dynamische Anlegen, Starten und Stoppen mehrerer isolierter Fachdatenbanken (\texttt{CREATE DATABASE}) auf derselben Instanz oder im Cluster \cite{neo4j2026overview}.
+
+Zur Laufzeitdiagnose und Leistungsoptimierung stellt das Managementsystem transparente Introspektionsschnittstellen bereit: Die Schlüsselwörter \texttt{EXPLAIN} und \texttt{PROFILE} legen den vom Kostenplaner gewählten Operatorbaum offen; \texttt{PROFILE} misst zusätzlich die exakten physischen Datenbankzugriffe (\emph{DbHits}), die verarbeiteten Zeilen je Operator sowie den Speicherverbrauch \cite{neo4j2026queryplans}. Ergänzt wird dies durch administrative Prozeduren und Abfragen (\texttt{SHOW TRANSACTIONS}, \texttt{TERMINATE TRANSACTIONS}) zur Identifikation langlaufender oder speicherintensiver Transaktionen im laufenden Betrieb.

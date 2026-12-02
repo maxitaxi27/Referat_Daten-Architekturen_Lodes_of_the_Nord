@@ -1,0 +1,190 @@
+%!TEX root = ../main.tex
+
+\chapter{Verteilte Systeme, Cluster-Architektur, Raft-Konsens und CAP-Theorem}
+
+Während eine einzelne Datenbankinstanz durch Speicher- und CPU-Grenzen eines Servers limitiert ist, erfordern produktive Unternehmensanwendungen Ausfalltoleranz gegenüber Hardwaredefekten, unterbrechungsfreie Wartung sowie eine Skalierung der Lese- und Schreiblast über mehrere Rechner hinweg \cite{kleppmann2017ddia}. Der Übergang von einer Einzelinstanz zu einem verteilten \ac{DBMS} verändert die architektonischen Anforderungen grundlegend, da Zustand zwischen physisch getrennten Knoten über ein unzuverlässiges Netzwerk synchronisiert werden muss.
+
+\section{Verteilte Graphdatenbanken: Replikation versus Partitionierung}
+
+Verteilte Datenbanksysteme verfolgen zwei komplementäre Verteilungsstrategien: \textbf{Replikation} (Speicherung identischer Datenkopien auf mehreren Knoten zur Ausfalltoleranz und Leseskalierung) sowie \textbf{Partitionierung} beziehungsweise \emph{Sharding} (Aufteilung eines großen Datenbestands in disjunkte Teilmengen über mehrere Server zur horizontalen Schreib- und Speicherskalierung) \cite{kleppmann2017ddia}.
+
+Während Key-Value- oder Dokumentdatenbanken ihre Datensätze anhand eines Partitionsschlüssels (etwa mittels konsistentem Hashing) nahezu unabhängig auf Shards verteilen können, stößt automatisches Sharding bei allgemeinen Graphdatenbanken auf ein fundamentales strukturelles Problem \cite{robinson2015graph,besta2023demystifying}. Das Ziel einer optimalen Graphpartitionierung -- die Zerlegung des Graphen in $k$ annähernd gleich große Partitionen bei minimaler Anzahl partitionsübergreifender Kanten (\emph{Minimum Balanced Edge-Cut}) -- ist \textbf{NP-schwer} \cite{andreev2006balanced}. Natürliche Graphen aus sozialen Netzen, Betrugsgeflechten oder Lieferketten weisen zudem stark schiefe Gradverteilungen (Skalenfreiheit und Supernodes) auf, sodass selbst heuristische Partitionierungen regelmäßig zahlreiche Kanten zwischen den Servern zerschneiden.
+
+Jede über Partitionsgrenzen hinweg zerschnittene Kante zerstört jedoch den Kernvorteil der nativen Graphverarbeitung: Statt innerhalb eines lokalen Adressraums einem physischen Zeiger im Nanosekunden- bis Mikrosekundenbereich zu folgen (\emph{Index-free Adjacency}), muss die Traversierung einen entfernten Netzwerkaufruf (\ac{RPC}) im Millisekundenbereich absetzen und verteilte Transaktionskoordination einleiten \cite{robinson2015graph,besta2023demystifying}. Tiefe Mehr-Hop-Abfragen erleiden dadurch bei willkürlichem Graph-Sharding drastische Latenzeinbußen.
+
+Aus diesem Grund verfolgt Neo4j primär eine \textbf{vollständige Replikation je logischer Datenbank}: Jeder Server, der eine Datenbank im Cluster vorhält, speichert den vollständigen Graphen dieser Datenbank lokal, sodass lokale Traversierungen weiterhin vollständig ohne Netzwerkkommunikation ablaufen \cite{neo4j2026clustering}. Für Fälle, in denen der Gesamtgraph die Speicherkapazität eines einzelnen Servers dennoch übersteigt oder Daten aus regulatorischen Gründen regional getrennt werden müssen, bietet die Enterprise Edition zusätzlich \textbf{Composite Databases} (Nachfolger von \emph{Neo4j Fabric}) \cite{neo4j2026composite}. Dabei definiert der Architekt explizite, fachlich motivierte Partitionen (z.\,B.\ nach Regionen oder Jahrgängen) als eigenständige Teildatenbanken und verknüpft diese über eine logische Verbunddatenbank, die verteilte Cypher-Teilabfragen (\texttt{CALL \{ USE graph ... \}}) koordiniert, ohne die lokale Index-free Adjacency innerhalb der jeweiligen Teilgraphen aufzugeben.
+
+\section{Cluster-Architektur und verteiltes Management in Neo4j}
+
+Der Clusterbetrieb steht ausschließlich in der Neo4j Enterprise Edition sowie im verwalteten Cloud-Dienst Neo4j Aura zur Verfügung; die Community Edition unterstützt technisch lediglich den Betrieb als einzelne Instanz \cite{neo4j2026clustering}. Seit Neo4j~5 basiert das verteilte System auf der Architektur des \emph{Autonomous Clustering}, die auf eine feingranulare, datenbankbezogene Rollenverteilung setzt \cite{neo4j2026clustering,neo4j2026clusteringinternals}:
+
+\begin{itemize}
+	\item \textbf{Primary-Server:} Ein Primary-Knoten hält ein vollständiges Replikat der zugewiesenen Datenbank und nimmt aktiv am verteilten Konsensprotokoll teil. Für jede replizierte Datenbank bilden ihre Primaries eine eigene Raft-Gruppe, innerhalb derer genau ein Knoten als \emph{Leader} (Koordinator für Schreibtransaktionen) und die übrigen Primaries als \emph{Follower} agieren. Primaries beantworten sowohl Schreib- als auch Leseanfragen \cite{neo4j2026clusteringinternals}.
+	\item \textbf{Secondary-Server:} Secondaries (in früheren Versionen als \emph{Read Replicas} bezeichnet) halten ebenfalls vollständige Datenbankkopien, besitzen jedoch kein Stimmrecht im Raft-Konsens. Sie beziehen bereits durch das Primary-Quorum bestätigte Transaktionsprotokolle asynchron über kontinuierliches \emph{Transaction Log Shipping} von Primary-Servern \cite{neo4j2026clustering}. Da Secondaries den Schreibkonsens nicht belasten, lassen sich Lesezugriffe, Reporting-Lasten oder speicherintensive \ac{GDS}-Analysen nahezu linear horizontal skalieren, ohne die Schreiblatenz des Kerns zu verschlechtern.
+	\item \textbf{Cluster-Management über die \texttt{system}-Datenbank:} Die Koordination des gesamten Verbunds übernimmt die clusterweit auf allen Primaries per Raft replizierte \texttt{system}-Datenbank \cite{neo4j2026clusteringinternals}. Sie speichert die aktuelle Topologie, Server-Mitgliedschaften, Benutzer- und Rollenzuweisungen sowie Zuweisungsregeln (etwa wie viele Primaries und Secondaries für jede Fachdatenbank gewünscht sind). Dank \emph{Autonomous Clustering} kann der Leader für Datenbank~A auf Server~1 liegen, während der Leader für Datenbank~B gleichzeitig auf Server~2 betrieben wird. Fällt ein Server aus, verschiebt das Cluster-Management betroffene Allokationen selbstständig auf verbliebene Knoten.
+\end{itemize}
+
+Auf Client-Seite abstrahiert das Routing-Protokoll (\texttt{neo4j://}) diese Topologie vollständig \cite{neo4j2026clusteringinternals}. Beim Verbindungsaufbau ruft der offizielle Treiber die aktuelle Routing-Tabelle vom Cluster ab. Diese ordnet Server-Adressen den drei Rollen \emph{Writer} (aktueller Raft-Leader), \emph{Reader} (Follower und Secondaries) sowie \emph{Router} zu. Deklariert eine Anwendung eine Transaktion als Schreibsitzung (\texttt{execute\_write}), lenkt der Treiber die Anfrage gezielt zum aktuellen Leader. Lesesitzungen (\texttt{execute\_read}) werden automatisch per Lastverteilung auf verfügbare Reader gestreut. Ändert sich infolge eines Leader-Wechsels die Cluster-Topologie, erhält der Treiber eine Aktualisierungsaufforderung, erneuert seine Routing-Tabelle und wiederholt Transaktionen transparent.
+
+Abbildung~\ref{fig:neo4j-cluster} illustriert das Zusammenspiel von Client-Routing, Primary-Konsensgruppe, asynchronen Secondaries und dem verteilten Cluster-Management.
+
+\begin{figure}[htbp]
+	\centering
+	\resizebox{0.86\linewidth}{!}{%
+	\begin{tikzpicture}[
+		client/.style={draw=black!65, fill=black!4, thick, rounded corners=2pt, align=center, minimum width=34mm, minimum height=20mm, font=\footnotesize, inner sep=4pt},
+		primary/.style={draw=chapterBlue, fill=blue!8, thick, rounded corners=2pt, align=center, minimum width=38mm, minimum height=12mm, font=\footnotesize, inner sep=4pt},
+		secondary/.style={draw=green!50!black, fill=green!8, thick, rounded corners=2pt, align=center, minimum width=32mm, minimum height=12mm, font=\footnotesize, inner sep=4pt},
+		sysdb/.style={draw=orange!75!black, fill=orange!8, thick, rounded corners=2pt, align=center, minimum width=108mm, minimum height=9mm, font=\footnotesize, inner sep=4pt},
+		raft/.style={<->, >=Latex, draw=chapterBlue, thick},
+		async/.style={-{Latex[length=2.1mm]}, draw=green!50!black, thick, dashed},
+		route/.style={-{Latex[length=2.1mm]}, draw=black!70, thick}
+	]
+		\node[client] (driver) at (0,0) {\textbf{Client-Treiber}\\(\texttt{neo4j://})\\Routing-Tabelle\\+ Bookmarks};
+
+		\node[primary] (leader) at (5.8, 1.65) {\textbf{Primary 1 (Leader)}\\Schreiben \& Lesen};
+		\node[primary] (follower1) at (5.8, 0) {\textbf{Primary 2 (Follower)}\\Lesen};
+		\node[primary] (follower2) at (5.8, -1.65) {\textbf{Primary 3 (Follower)}\\Lesen};
+
+		\node[draw=chapterBlue!70, dashed, rounded corners=3pt, fit=(leader)(follower1)(follower2), inner sep=3.5mm, label={[font=\scriptsize\bfseries, text=chapterBlue]above:Primary-Konsensgruppe (Raft-Quorum, CP)}] (raftbox) {};
+
+		\node[secondary] (sec1) at (11.2, 0.9) {\textbf{Secondary 1}\\Nur Lesen / GDS};
+		\node[secondary] (sec2) at (11.2, -0.9) {\textbf{Secondary 2}\\Nur Lesen / BI};
+
+		\node[sysdb, anchor=west] (system) at (1.9, -3.2) {\textbf{Cluster-Management (\texttt{system}-Datenbank, Raft-repliziert)}: Discovery, Topologie, Allokation, RBAC};
+
+		\draw[route] (driver.north east) -- node[above, sloped, font=\scriptsize] {Writes} (leader.west);
+		\draw[route] (driver.east) -- node[above, font=\scriptsize] {Reads} node[below, font=\scriptsize] {(+ Bookmark)} (follower1.west);
+		\draw[raft] (leader) -- (follower1);
+		\draw[raft] (follower1) -- (follower2);
+		\draw[async] (leader.east) -- node[above, sloped, font=\scriptsize] {Log Shipping} (sec1.west);
+		\draw[async] (follower2.east) -- node[below, sloped, font=\scriptsize] {asynchron} (sec2.west);
+		\draw[route, dotted] (driver.south) |- (system.west);
+	\end{tikzpicture}%
+	}
+	\caption{Cluster-Architektur von Neo4j mit Routing-Treiber, Primary-Raft-Gruppe, Secondaries und Systemkatalog. Eigene Darstellung in Anlehnung an \cite{neo4j2026clustering,neo4j2026clusteringinternals}.}
+	\label{fig:neo4j-cluster}
+\end{figure}
+
+\section{Funktionsweise des Raft-Konsensalgorithmus im Detail}
+
+Um innerhalb der Primary-Gruppe trotz möglicher Serverausfälle und Nachrichtenverzögerungen eine einheitliche, lineare Abfolge von Schreibtransaktionen zu garantieren, nutzt Neo4j ein verteiltes Konsensverfahren auf Basis des \textbf{Raft-Algorithmus} von Ongaro und Ousterhout \cite{ongaro2014raft,neo4j2026clusteringinternals}. Raft wurde mit dem Ziel der Verständlichkeit entwickelt und zerlegt das Konsensproblem in drei klar abgegrenzte Teilmechanismen: \emph{Leader Election}, \emph{Log Replication} und \emph{Safety}.
+
+\subsection{Knotenzustände und Wahlperioden (Terms)}
+
+Jeder Primary-Knoten einer Raft-Gruppe befindet sich zu jedem Zeitpunkt in genau einem von drei Zuständen \cite{ongaro2014raft}:
+\begin{enumerate}
+	\item \textbf{Leader:} Genau ein Knoten koordiniert alle Schreibanfragen, verwaltet die Replikation des Transaktionslogs und sendet periodische Lebenszeichen (\emph{Heartbeats}).
+	\item \textbf{Follower:} Passive Knoten, die Anfragen des Leaders und von Kandidaten entgegennehmen, Log-Einträge persistieren und bei fehlenden Heartbeats selbst eine Wahl anstoßen.
+	\item \textbf{Candidate:} Ein Übergangszustand während einer Leader-Wahl.
+\end{enumerate}
+Die Zeit wird in streng monoton steigende, ganzzahlige Wahlperioden (\emph{Terms}) unterteilt, die als logische Uhr fungieren. Jede Nachricht im Cluster trägt die aktuelle Term-Nummer des Absenders. Empfängt ein Knoten -- auch ein ehemals isolierter Leader -- eine Nachricht mit einer höheren Term-Nummer, aktualisiert er seinen Term und wechselt umgehend in den Zustand \emph{Follower} \cite{ongaro2014raft}. Dies verhindert zuverlässig, dass ein veralteter Leader nach einem Netzwerkfehler weiter Schreibvorgänge bestätigt.
+
+\subsection{Leader Election und Mehrheitsquorum}
+
+Im Normalbetrieb sendet der Leader in kurzen Intervallen leere \texttt{AppendEntries}-\ac{RPC}s als Heartbeats an alle Follower. Bleibt dieser Kontakt über ein zufällig zwischen beispielsweise 150 und 300\,ms (bzw.\ produktiv an die Netzwerklatenz angepasst) gewähltes \emph{Election Timeout} aus, vermutet ein Follower den Ausfall des Leaders \cite{ongaro2014raft}:
+\begin{enumerate}
+	\item Der Follower erhöht seinen lokalen Term um eins, wechselt in den Zustand \emph{Candidate} und gibt seine eigene Stimme für sich selbst ab.
+	\item Er sendet parallel \texttt{RequestVote}-\ac{RPC}s mit seinem Term sowie Index und Term seines letzten Log-Eintrags an alle anderen Primaries.
+	\item Jeder Knoten vergibt pro Term maximal eine Stimme nach dem Prinzip \emph{First-come-first-served}, prüft jedoch eine zentrale Sicherheitsbedingung (\emph{Election Restriction}): Er stimmt nur dann für den Kandidaten, wenn dessen Transaktionslog mindestens so aktuell ist wie sein eigenes \cite{ongaro2014raft}. So ist garantiert, dass kein Knoten zum Leader gewählt wird, dem bereits bestätigte Schreibtransaktionen fehlen.
+	\item Erhält der Kandidat Stimmen von mehr als der Hälfte aller Primaries, erreicht er das \textbf{Mehrheitsquorum}
+	\[
+		Q = \left\lfloor \frac{N}{2} \right\rfloor + 1
+	\]
+	bei $N$ Primary-Servern und übernimmt sofort die Leader-Rolle.
+\end{enumerate}
+Die Randomisierung des Election Timeouts verhindert dauerhafte Pattsituationen (\emph{Split Votes}), in denen zwei Kandidaten gleichzeitig antreten und keiner die Mehrheit erzielt: Ein Knoten läuft mit hoher Wahrscheinlichkeit früher ab, gewinnt die Wahl im nächsten Term und beendet die Unterbrechung.
+
+Aus der Quorum-Bedingung ergibt sich unmittelbar die Fehlertoleranz eines Raft-Clusters: Um $f$ gleichzeitige Ausfälle von Primary-Servern ohne Verlust der Schreibfähigkeit zu überstehen, werden $N = 2f + 1$ Primaries benötigt \cite{ongaro2014raft,neo4j2026clustering}. Ein typisches Cluster aus $N = 3$ Primaries besitzt ein Quorum von $Q = 2$ und toleriert genau $f = 1$ Ausfall; ein Verbund aus $N = 5$ Primaries ($Q = 3$) toleriert $f = 2$ Ausfälle. Eine gerade Knotenanzahl wie $N = 4$ erhöht dagegen das benötigte Quorum auf $Q = 3$, toleriert aber weiterhin nur $f = 1$ Ausfall -- bei gleichzeitig höherem Replikationsaufwand.
+
+\subsection{Log Replication und zweistufiger Commit-Ablauf}
+
+Sobald ein stabiler Leader etabliert ist, durchläuft jede schreibende Neo4j-Transaktion ein zweistufiges Replikations- und Bestätigungsprotokoll \cite{ongaro2014raft,neo4j2026clusteringinternals}:
+\begin{enumerate}
+	\item \textbf{Transaktionsausführung beim Leader:} Der Client sendet die Cypher-Schreibabfrage an den Leader. Dieser erwirbt lokale Schreibsperren, prüft Constraints, berechnet das resultierende Änderungsdelta (\emph{Transaction Commands}) und hängt den Eintrag inklusive aktuellem Term und fortlaufendem Log-Index an sein eigenes persistentes Raft-Log an.
+	\item \textbf{Parallele Replikation (\texttt{Append\allowbreak Entries}):} Der Leader versendet den neuen Log-Eintrag über \texttt{Append\allowbreak Entries}-\ac{RPC}s parallel an alle Follower. Jeder Eintrag enthält zusätzlich Index und Term des unmittelbar vorhergehenden Eintrags, sodass Follower Lücken oder Konflikte sofort erkennen und gegebenenfalls korrigieren können.
+	\item \textbf{Persistierung und Mehrheitsbestätigung:} Jeder erreichbare Follower schreibt den Eintrag persistent in sein eigenes Raft-Protokoll auf den Datenträger und sendet eine Erfolgsbestätigung an den Leader zurück.
+	\item \textbf{Commit und Anwendung:} Sobald mindestens $Q - 1$ Follower geantwortet haben -- der Eintrag also inklusive Leader auf mindestens $Q$ Knoten dauerhaft vorliegt -- gilt der Log-Eintrag als \emph{committed}. Der Leader rückt seinen \emph{Commit Index} vor, wendet die Änderungen auf die lokale Graphdatenbank (Page Cache und Store-Dateien) an, gibt alle Sperren frei und sendet die Erfolgsbestätigung samt aktuellem Transaktions-Bookmark an den Client. Im darauffolgenden \texttt{AppendEntries}- oder Heartbeat-Paket übermittelt der Leader den erhöhten Commit Index an die Follower, woraufhin auch diese die Transaktion lokal anwenden.
+\end{enumerate}
+
+Abbildung~\ref{fig:raft-replication} verdeutlicht diesen zeitlichen Ablauf an einem Cluster mit drei Primary-Servern.
+
+\begin{figure}[htbp]
+	\centering
+	\resizebox{0.84\linewidth}{!}{%
+	\begin{tikzpicture}[
+		actor/.style={draw=chapterBlue, fill=blue!8, thick, rounded corners=2pt, minimum width=24mm, minimum height=9mm, align=center, font=\footnotesize\bfseries},
+		msg/.style={-{Latex[length=2.0mm]}, thick},
+		note/.style={font=\scriptsize, fill=white, inner sep=1.5pt}
+	]
+		\node[actor, fill=black!5, draw=black!60] (c) at (0,0) {Client};
+		\node[actor] (l) at (4.0,0) {Leader (P1)};
+		\node[actor] (f1) at (8.2,0) {Follower (P2)};
+		\node[actor] (f2) at (12.2,0) {Follower (P3)};
+
+		\draw[thick, black!45] (c.south) -- ++(0,-6.2);
+		\draw[thick, chapterBlue!70] (l.south) -- ++(0,-6.2);
+		\draw[thick, chapterBlue!70] (f1.south) -- ++(0,-6.2);
+		\draw[thick, chapterBlue!70] (f2.south) -- ++(0,-6.2);
+
+		\draw[msg, black!75] (0,-0.9) -- node[above, note] {1. Schreibtransaktion} (4.0,-1.1);
+		\node[draw=chapterBlue!60, fill=blue!5, rounded corners=2pt, font=\scriptsize, align=center] at (4.0,-1.7) {Sperren + Raft-Log\\Index $k$ schreiben};
+
+		\draw[msg, chapterBlue] (4.0,-2.3) -- node[above, note] {2. \texttt{AppendEntries(k)}} (8.2,-2.6);
+		\draw[msg, chapterBlue] (4.0,-2.4) -- node[above, pos=0.72, note] {\texttt{AppendEntries(k)}} (12.2,-2.9);
+
+		\draw[msg, green!50!black] (8.2,-3.3) -- node[above, note] {3. Persistiert (OK)} (4.0,-3.6);
+		\node[draw=orange!75!black, fill=orange!10, rounded corners=2pt, font=\scriptsize, align=center] at (4.0,-4.3) {4. Quorum $Q=2$ erreicht:\\Commit Index $= k$, lokal anwenden};
+
+		\draw[msg, black!75] (4.0,-5.0) -- node[above, note] {5. Commit-Antwort + Bookmark} (0,-5.2);
+		\draw[msg, chapterBlue, dashed] (4.0,-5.4) -- node[above, pos=0.55, note] {6. Heartbeat (Commit $= k$)} (8.2,-5.6);
+		\draw[msg, chapterBlue, dashed] (4.0,-5.5) -- (12.2,-5.8);
+	\end{tikzpicture}%
+	}
+	\caption{Zweistufiger Ablauf einer Schreibtransaktion im Raft-Konsens bei drei Primary-Servern ($Q=2$). Eigene Darstellung in Anlehnung an \cite{ongaro2014raft,neo4j2026clusteringinternals}.}
+	\label{fig:raft-replication}
+\end{figure}
+
+Durch das Quorum-Prinzip überlappen sich Lese- und Schreibmehrheiten stets mindestens in einem Server. Selbst wenn Follower~P3 zum Zeitpunkt des Commits vorübergehend nicht erreichbar ist, garantiert die Bestätigung durch P1 und P2, dass jede spätere Wahl eines neuen Leaders diesen Log-Eintrag über die Election Restriction bewahrt.
+
+\section{Einordnung in das CAP-Theorem, PACELC und kausale Konsistenz}
+
+Das von Eric Brewer im Jahr 2000 formulierte und 2002 von Gilbert und Lynch im asynchronen Netzwerkmodell formal bewiesene \textbf{\ac{CAP}-Theorem} benennt eine grundlegende Grenze verteilter Datenhaltung \cite{brewer2012cap,gilbert2002brewer}: Ein verteiltes System kann im Fehlerfall nicht gleichzeitig die drei Eigenschaften Konsistenz (\emph{Consistency}, C), Verfügbarkeit (\emph{Availability}, A) und Partitionstoleranz (\emph{Partition Tolerance}, P) vollständig erfüllen:
+\begin{itemize}
+	\item \textbf{Consistency (C):} Alle Clients sehen zu jedem Zeitpunkt denselben aktuellen Datenstand (im formalen Beweis entspricht dies Linearisierbarkeit, d.\,h.\ einer atomaren Konsistenz aller Replikate) \cite{gilbert2002brewer}. Wichtig ist die begriffliche Abgrenzung zu \ac{ACID}: Während das \emph{C} in \ac{ACID} die Einhaltung lokaler Schema- und Integritätsregeln (etwa Constraints) bezeichnet, betrifft das \emph{C} in \ac{CAP} die Übereinstimmung verteilter Kopien \cite{kleppmann2017ddia}.
+	\item \textbf{Availability (A):} Jede Anfrage, die einen nicht ausgefallenen Knoten erreicht, muss innerhalb endlicher Zeit eine gültige, fehlerfreie Antwort erhalten -- ohne unbegrenztes Blockieren oder Ablehnen wegen fehlender Erreichbarkeit anderer Knoten \cite{gilbert2002brewer}.
+	\item \textbf{Partition Tolerance (P):} Das System arbeitet auch dann weiter, wenn das Netzwerk zwischen Teilgruppen von Servern beliebig viele Nachrichten verzögert oder verwirft.
+\end{itemize}
+Da reale Netzwerke Partitionen niemals vollständig ausschließen können, reduziert sich die Architekturentscheidung bei Eintritt einer Partition auf die Wahl zwischen \textbf{\ac{CP}} (Konsistenz priorisieren, sodass isolierte Knoten Schreibvorgänge ablehnen) und \textbf{AP} (Verfügbarkeit priorisieren, sodass beide Seiten weiter schreiben und temporäre Divergenzen später auflösen) \cite{brewer2012cap}. Daniel Abadi präzisierte dieses Modell 2012 zum \textbf{\ac{PACELC}-Theorem}: \emph{If there is a Partition (P), trade off Availability (A) and Consistency (C); Else (E), trade off Latency (L) and Consistency (C)} \cite{abadi2012consistency}. Damit erfasst \ac{PACELC} zusätzlich, dass Konsistenz und Antwortlatenz auch im störungsfreien Normalbetrieb über Replikationswartezeiten miteinander konkurrieren.
+
+Für Neo4j ergibt sich eine differenzierte Einordnung entlang der Betriebsmodi, die Abbildung~\ref{fig:cap-neo4j} zusammenfasst:
+
+\begin{enumerate}
+	\item \textbf{Einzelinstanz (Community Edition / Projektaufbau):} Läuft Neo4j als einzelner Server ohne verteilte Replikation, kann keine Netzwerkpartition zwischen Datenbankknoten auftreten. Das \ac{CAP}-Theorem greift im eigentlichen Sinn noch nicht; maßgeblich sind die lokalen \ac{ACID}-Garantien auf dieser Instanz.
+	\item \textbf{Primary-Verbund im Cluster (\ac{CP}-System):} Im Enterprise- oder Aura-Cluster erzwingt Raft für jeden Schreibvorgang die Zustimmung der Mehrheit $Q$. Teilt eine Netzwerkpartition ein 3-Knoten-Cluster in eine Mehrheitspartition (2~Primaries) und eine Minderheitspartition (1~Primary), bleibt ausschließlich die Mehrheitspartition schreibfähig -- und wählt gegebenenfalls einen neuen Leader, falls der alte Leader in der Minderheit abgeschnitten wurde. Der isolierte Knoten in der Minderheitspartition erreicht kein Quorum ($1 < 2$), kann keine Log-Einträge committen und lehnt Schreibtransaktionen ab. Neo4j verhindert so \emph{Split-Brain}-Inkonsistenzen und ordnet sich im Schreibpfad eindeutig als \textbf{\ac{CP}-System} ein \cite{neo4j2026clusteringinternals,brewer2012cap}. Nach Heilung der Partition übernimmt der zurückkehrende Knoten den höheren Term, verwirft unbestätigte lokale Log-Reste und gleicht seinen Store anhand des Raft-Logs des aktuellen Leaders exakt ab. Im störungsfreien Normalbetrieb (\ac{PACELC}) opfert der Schreibpfad eine zusätzliche Netzwerk-Umlaufzeit (Latenz bis zur Mehrheitsquittung) zugunsten starker Konsistenz.
+	\item \textbf{Verteilte Lesezugriffe und kausale Konsistenz über Chained Bookmarks:} Verteilt ein Treiber nachfolgende Leseabfragen auf Follower oder asynchrone Secondaries, um Lesedurchsatz zu gewinnen und Latenzen zu senken, könnte ein Client unmittelbar nach einem Schreibvorgang auf ein Replikat treffen, das den Commit noch nicht lokal angewendet hat (\emph{Stale Read} bzw.\ Verletzung von \emph{Read-Your-Own-Writes}). Neo4j löst diesen Konflikt über \textbf{kausale Verkettung mittels Bookmarks} (\emph{Causal Chaining}) \cite{neo4j2026clusteringinternals,kleppmann2017ddia}: Nach jeder bestätigten Transaktion liefert der Server eine kompakte Positionsmarke (das transaktionale Bookmark) an den Treiber zurück. Übergibt der Client dieses Bookmark bei der nächsten Lese- oder Schreibsitzung an einen beliebigen Cluster-Knoten, wartet dieser Server kurz, bis sein lokales Transaktionslog mindestens den Stand des Bookmarks erreicht hat, bevor er die Abfrage ausführt. Auf diese Weise kombiniert Neo4j \ac{CP}-Schreibsicherheit im Raft-Kern mit flexibler Leseskalierung und garantierter \textbf{kausaler Konsistenz} innerhalb von Client-Sitzungen.
+\end{enumerate}
+
+\begin{figure}[htbp]
+	\centering
+	\resizebox{0.84\linewidth}{!}{%
+	\begin{tikzpicture}[
+		capnode/.style={circle, draw=chapterBlue, fill=blue!8, thick, minimum size=16mm, align=center, font=\footnotesize\bfseries},
+		box/.style={draw=black!50, fill=black!3, rounded corners=2pt, align=left, font=\footnotesize, text width=74mm, inner sep=6pt},
+		cp/.style={draw=chapterBlue, fill=blue!5, rounded corners=2pt, align=left, font=\footnotesize, text width=74mm, inner sep=6pt}
+	]
+		\node[capnode, fill=chapterBlue!18] (c) at (0, 2.7) {C\\Konsistenz};
+		\node[capnode, fill=black!6, draw=black!45] (a) at (-2.0, -0.5) {A\\Verfüg-\\barkeit};
+		\node[capnode, fill=chapterBlue!18] (p) at (2.0, -0.5) {P\\Partitions-\\toleranz};
+
+		\draw[line width=2.2pt, draw=chapterBlue] (c) -- node[right, font=\scriptsize\bfseries, text=chapterBlue, xshift=2pt] {Cluster-Schreibpfad: CP} (p);
+		\draw[thick, black!45] (c) -- (a);
+		\draw[thick, black!45] (a) -- (p);
+
+		\node[box, anchor=north west] (single) at (5.4, 3.1) {\textbf{Einzelinstanz (Community Edition)}\\Lokale \ac{ACID}-Transaktionen ohne Netzwerkpartition zwischen Servern; \ac{CAP} greift erst bei verteilter Replikation.};
+		\node[cp, anchor=north west] (cluster) at (5.4, 1.15) {\textbf{Cluster (Enterprise / Aura)}\\Primaries schreiben über Raft-Quorum $\Rightarrow$ Minderheit lehnt Writes bei Partition ab (\textbf{CP}).\\Secondaries replizieren asynchron; \textbf{Bookmarks} sichern kausale Sitzungskonsistenz beim Lesen.};
+	\end{tikzpicture}%
+	}
+	\caption{Einordnung von Neo4j im CAP-Dreieck in Abhängigkeit vom Betriebsmodell. Eigene Darstellung in Anlehnung an \cite{brewer2012cap,neo4j2026clusteringinternals}.}
+	\label{fig:cap-neo4j}
+\end{figure}

@@ -19,19 +19,25 @@
 %% Start des Dokuments
 \begin{document}
     %TODO: Liste aller TODOs, auskommentieren für die Abgabe!
-    \listoftodos
+    %\listoftodos
 
     %% Titelblatt
+    \pagenumbering{Alph}
     \input{resources/cover}
 
+    \clearpage
     \pagestyle{scrheadings}
     \pagenumbering{Roman}
 
-    %% Sperrvermerk
+    %% Sperrvermerk (nicht bei Studienarbeit T3_3100 oder Seminararbeit)
     \ifDocType{T3\_3100}{%
             % kein Sperrvermerk für T3100
         }{%
-            \input{resources/restrictionNotices}
+            \ifDocType{Referat}{%
+                % kein Sperrvermerk für Seminararbeit
+            }{%
+                \input{resources/restrictionNotices}
+            }%
         }%
 
     %% Erklärung
@@ -51,13 +57,12 @@
         \endgroup
     \end{spacing}
 
+    %% Abkürzungsverzeichnis im Vorspann, damit der Hauptteil mit Seite 1 beginnt
+    \input{resources/acronyms}
+    \acresetall
+
     \clearpage
     \pagenumbering{arabic}
-
-    %% ABkürzungsverezeichnis
-    \input{resources/acronyms}
-
-    \acresetall
 
     %% Inhalt
     \input{content/chapters}

@@ -1,4 +1,3 @@
-
 %!TEX root = ../main.tex
 
 \chapter{Grundlagen}
@@ -7,29 +6,29 @@
 
 Graphdatenbanken entstanden nicht erst mit aktuellen Systemen aus dem Bereich \ac{NoSQL}. Erste Modelle verbreiteten sich in den 1980er- und frühen 1990er-Jahren. Danach verloren sie gegenüber räumlichen, semistrukturierten und Ansätzen auf Basis der \ac{XML} vorübergehend an Bedeutung. Der wachsende Bedarf, inhärent vernetzte Informationen zu verwalten, rückte sie erneut in den Fokus der Datenbankforschung \cite{angles2008survey}.
 
-Neo4j ging aus einem konkreten Leistungsproblem bei der Abbildung vernetzter Daten in relationalen Datenbanken hervor. Laut der Selbstdarstellung des Herstellers begann die Entwicklung eines Prototyps im Jahr 2000. Eine erste Version entstand 2002 und lief ab 2003 produktiv. Im Jahr 2007 gründeten die Entwickler das Unternehmen hinter Neo4j und veröffentlichten den Quellcode unter der GNU General Public License. Version~1.0 folgte 2010 \cite{neo4j2026company}. Diese Angaben beschreiben wichtige Produktmeilensteine, stammen jedoch nicht aus einer unabhängigen historischen Untersuchung.
+Neo4j ging aus einem konkreten Leistungsproblem bei der Abbildung vernetzter Daten in relationalen Datenbanken im Rahmen eines Content-Management-Systems hervor. Laut Herstellerangaben begann die Entwicklung eines Prototyps durch Emil Eifrem, Johan Svensson und Peter Neubauer im Jahr 2000; eine erste Version entstand 2002 und lief ab 2003 produktiv. Im Jahr 2007 gründeten die Entwickler das Unternehmen hinter Neo4j in Malmö und veröffentlichten den Quellcode unter der GNU General Public License. Version~1.0 folgte 2010 \cite{neo4j2026company}. Diese Angaben beschreiben wichtige Produktmeilensteine, stammen jedoch aus der Selbstdarstellung des Herstellers und nicht aus einer unabhängigen historischen Untersuchung.
 
-Mit Cypher erhielt Neo4j 2011 eine speziell auf Property Graphs ausgerichtete Abfragesprache \cite{neo4j2026cypher}. Später öffnete das openCypher-Projekt die Sprache für weitere Implementierungen. Francis et al. beschrieben 2018 Cypher~9, formalisierten den lesenden Sprachkern und ordneten ihn als erste Version ein, die eine herstellerübergreifende Implementierungsgruppe verwaltete \cite{francis2018cypher}. Damit entwickelte sich Cypher von einer internen Neo4j-Sprache zu einer Abfragesprache, die auch andere Systeme einsetzen.
+In den Folgejahren baute Neo4j Sprach-, Protokoll- und Betriebsfähigkeiten schrittweise aus. Mit Cypher erhielt das System 2011 eine speziell auf Property Graphs ausgerichtete Abfragesprache \cite{neo4j2026cypher}. Version~3.0 führte 2016 das binäre Bolt-Protokoll zur effizienten Treiberkommunikation ein, während Version~4.0 im Jahr 2020 die Verwaltung mehrerer unabhängiger Datenbanken innerhalb einer Instanz ermöglichte \cite{neo4j2026overview}. Später öffnete das openCypher-Projekt die Sprache für weitere Implementierungen; Francis et al.\ beschrieben 2018 Cypher~9 und formalisierten den lesenden Sprachkern \cite{francis2018cypher}. Im Jahr 2024 mündete diese Entwicklung in der Veröffentlichung von \ac{ISO}/IEC~39075:2024 (\ac{GQL}) als erstem internationalen Standard für Property-Graph-Abfragesprachen, dessen Muster-Syntax maßgeblich von Cypher geprägt wurde \cite{iso2024gql}. Im praktischen Teil dieser Arbeit kommt die Langzeitversion Neo4j~5.26~\ac{LTS} in der kostenlosen Community Edition zum Einsatz; ab dem Jahr 2025 stellte der Hersteller zudem auf eine kalenderbasierte Versionierung um \cite{neo4j2026overview}.
 
 \section{Datenbanktyp und Einordnung}
 
-Neo4j ist eine operative Graphdatenbank und gehört zur Gruppe der \ac{NoSQL}-Daten\-banksysteme. Graphdatenbanken modellieren sowohl das Schema als auch die gespeicherten Instanzen als Graph oder als Erweiterung eines Graphen. Sie bearbeiten Daten mit graphorientierten Operationen \cite{angles2008survey}. Dieser Ansatz unterscheidet sich von relationalen Datenbanken, die Entitäten in Tabellen ablegen und Beziehungen durch übereinstimmende Schlüsselwerte ausdrücken.
+Neo4j ist eine operative Graphdatenbank und gehört zur Gruppe der \ac{NoSQL}-Datenbanksysteme. Graphdatenbanken modellieren sowohl das Schema als auch die gespeicherten Instanzen als Graph oder als Erweiterung eines Graphen. Sie bearbeiten Daten mit graphorientierten Operationen \cite{angles2008survey}. Dieser Ansatz unterscheidet sich von relationalen Datenbanken, die Entitäten in Tabellen ablegen und Beziehungen durch übereinstimmende Schlüsselwerte ausdrücken.
 
-Neo4j verwendet einen \ac{LPG}. Das System speichert und verarbeitet den Graphen nativ, sodass das logische Graphmodell bis in die Speicherschicht reicht \cite{neo4j2026overview}. Neo4j legt Beziehungen somit als eigenständige Datenelemente ab und bildet sie nicht nur als Abstraktion über einem anderen Datenmodell. Davon zu unterscheiden sind Systeme, die das \ac{RDF} verwenden und Aussagen als Subjekt-Prädikat-Objekt-Tripel darstellen.
+Neo4j verwendet einen \ac{LPG}. Das System speichert und verarbeitet den Graphen nativ, sodass das logische Graphmodell bis in die Speicherschicht reicht \cite{neo4j2026overview}. Neo4j legt Beziehungen somit als eigenständige Datenelemente ab und bildet sie nicht nur als Abstraktion über einem anderen Datenmodell. Davon zu unterscheiden sind Systeme, die das \ac{RDF} verwenden und Aussagen als Subjekt-Prädikat-Objekt-Tripel darstellen \cite{angles2017foundations}. Während \ac{RDF}-Systeme primär auf semantische Interoperabilität und Ontologien abzielen, erlaubt das \ac{LPG}-Modell das direkte Anheften von Attributen an Kanten, ohne Hilfsknoten oder Reifikation zu erzwingen.
 
 Abbildung~\ref{fig:lpg-model} veranschaulicht die Elemente des Modells an zwei verbundenen Personen.
 
 \begin{figure}[htbp]
 	\centering
 	\begin{tikzpicture}[
-		entity/.style={circle, draw=chapterBlue, fill=blue!8, thick, minimum size=22mm, align=center},
+		entity/.style={circle, draw=chapterBlue, fill=blue!8, thick, minimum size=18mm, align=center},
 		property/.style={draw=black!45, fill=black!3, rounded corners=2pt, align=left, font=\footnotesize, inner sep=4pt},
 		graph edge/.style={-{Latex[length=2.2mm]}, draw=chapterBlue, thick}
 	]
 		\node[entity] (anna) {\texttt{:Person}\\\textbf{Anna}};
-		\node[entity, right=4.5cm of anna] (ben) {\texttt{:Person}\\\textbf{Ben}};
-		\node[property, above=8mm of anna] (anna-props) {\texttt{name: Anna}\\\texttt{alter: 31}};
-		\node[property, above=8mm of ben] (ben-props) {\texttt{name: Ben}\\\texttt{alter: 29}};
+		\node[entity, right=3.8cm of anna] (ben) {\texttt{:Person}\\\textbf{Ben}};
+		\node[property, above=6mm of anna] (anna-props) {\texttt{name: Anna}\\\texttt{alter: 31}};
+		\node[property, above=6mm of ben] (ben-props) {\texttt{name: Ben}\\\texttt{alter: 29}};
 		\draw[dashed, draw=black!55] (anna-props) -- (anna);
 		\draw[dashed, draw=black!55] (ben-props) -- (ben);
 		\draw[graph edge] (anna) -- node[above, fill=white, inner sep=2pt] {\texttt{KENNT}} node[below, fill=white, inner sep=2pt, font=\footnotesize] {\texttt{seit: 2022}} (ben);
@@ -44,7 +43,7 @@ Das Datenmodell ist schemaoptional, aber nicht grundsätzlich schemafrei. Anwend
 
 Ein \ac{LPG} besteht aus Knoten und gerichteten Beziehungen. Knoten repräsentieren fachliche Entitäten und können beliebig viele Labels tragen. Ein Label ordnet einen Knoten einer benannten Menge zu, beispielsweise \texttt{Person} oder \texttt{Produkt}. Beziehungen verbinden jeweils einen Start- mit einem Zielknoten und besitzen genau einen Typ. Der Typ \texttt{KENNT} kann etwa zwei Personen verbinden. Sowohl Knoten als auch Beziehungen dürfen Eigenschaften als Schlüssel-Wert-Paare speichern \cite{angles2017foundations,neo4j2026concepts}. Eine Eigenschaft der Beziehung kann dadurch beispielsweise angeben, seit wann sich zwei Personen kennen.
 
-Diese Elemente bilden Pfade. Ein Pfad ist eine Folge von Knoten und den verbindenden Beziehungen; seine Länge entspricht der Zahl der Beziehungen. Eine Traversierung folgt ausgewählten Beziehungen durch den Graphen und besucht dabei nur den für die Anfrage relevanten Teil. Labels und Beziehungstypen geben den Elementen fachliche Bedeutung, Eigenschaften ergänzen konkrete Werte. Das Modell bildet Beziehungen daher direkt ab, statt sie erst während einer Abfrage aus Fremdschlüsseln zu ermitteln.
+Diese Elemente bilden Pfade. Ein Pfad ist eine Folge von Knoten und den verbindenden Beziehungen; seine Länge entspricht der Zahl der Beziehungen. Eine Traversierung folgt ausgewählten Beziehungen durch den Graphen und besucht dabei nur den für die Anfrage relevanten Teil. Labels und Beziehungstypen geben den Elementen fachliche Bedeutung, Eigenschaften ergänzen konkrete Werte. Das Modell bildet Beziehungen daher direkt ab, statt sie erst während einer Abfrage aus Fremdschlüsseln zu ermitteln \cite{robinson2015graph}.
 
 \section{Abfragen mit Cypher}
 
@@ -54,7 +53,7 @@ Abbildung~\ref{fig:cypher-pattern} ordnet dem textuellen Muster den passenden Te
 
 \begin{figure}[htbp]
 	\centering
-	\resizebox{0.98\linewidth}{!}{%
+	\resizebox{0.92\linewidth}{!}{%
 		\begin{tikzpicture}[
 			query/.style={draw=black!60, fill=black!3, rounded corners=2pt, align=left, font=\small, inner sep=6pt},
 			entity/.style={circle, draw=chapterBlue, fill=blue!8, thick, minimum size=19mm, align=center},
@@ -75,4 +74,4 @@ Abbildung~\ref{fig:cypher-pattern} ordnet dem textuellen Muster den passenden Te
 	\label{fig:cypher-pattern}
 \end{figure}
 
-Der Musterabgleich und navigierende Ausdrücke bilden die beiden grundlegenden Mechanismen moderner Graphabfragesprachen \cite{angles2017foundations}. Cypher verbindet beide: Feste Muster erfassen bekannte Strukturen, während Pfadausdrücke Beziehungen über eine variable Anzahl von Schritten verfolgen können. Die Sprache verarbeitet Ergebnisse zugleich tabellarisch und unterstützt Filter, Projektionen sowie Aggregationen. Dadurch kann sie Graphstrukturen ausdrücken und dennoch vertraute deklarative Operationen verwenden \cite{francis2018cypher}.
+Der Musterabgleich und navigierende Ausdrücke bilden die beiden grundlegenden Mechanismen moderner Graphabfragesprachen \cite{angles2017foundations}. Cypher verbindet beide: Feste Muster erfassen bekannte Strukturen, während Pfadausdrücke wie \texttt{[:KENNT*1..5]} Beziehungen über eine variable Anzahl von Schritten verfolgen können. Die Sprache verarbeitet Ergebnisse zugleich tabellarisch und unterstützt Filter, Projektionen sowie Aggregationen. Dadurch kann sie Graphstrukturen ausdrücken und dennoch vertraute deklarative Operationen verwenden \cite{francis2018cypher}.

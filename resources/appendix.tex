@@ -2,12 +2,43 @@
 
 \addchap{Anhang}
 \begin{itemize}
-	\item \ref{apx:1} Anhang 1 \dotfill{} \pageref{apx:1}
-	\item \ref{apx:2} Anhang 2 \dotfill{} \pageref{apx:2}
+	\item \ref{apx:schema} Schema- und Datensatzübersicht „Lodes of the Nord“ \dotfill{} \pageref{apx:schema}
 \end{itemize}
 
-\chapter{Anhang 1}
-\label{apx:1}
+\chapter{Schema- und Datensatzübersicht „Lodes of the Nord“}
+\label{apx:schema}
 
-\chapter{Anhang 2}
-\label{apx:2}
+Tabelle~\ref{tab:schema-mapping} dokumentiert vollständig die 18 relationalen Ausgangstabellen aus \texttt{postgres\_\allowbreak schema.sql}, die zugehörigen Zeilenzahlen im Demo-Datensatz~S (Seed~42, Stichtag~\texttt{2026-09-30}, gemäß \texttt{manifest.json}) sowie deren systematische Abbildung auf die zehn Knoten-Labels und 14 Beziehungstypen des Labeled Property Graph in Neo4j.
+
+\begin{table}[htbp]
+	\centering
+	\caption{Abbildung der 18 relationalen Tabellen auf das Graphmodell von „Lodes of the Nord“.}
+	\label{tab:schema-mapping}
+	\resizebox{\textwidth}{!}{%
+	\begin{tabular}{@{}lrll@{}}
+		\toprule
+		\textbf{Relationale Tabelle} & \textbf{Zeilen (S)} & \textbf{Abbildung in Neo4j} & \textbf{Transformationsregel / Besonderheit} \\
+		\midrule
+		\texttt{cities} & 30 & Knoten \texttt{:City} & Lookup-Domäne mit \texttt{point}-Koordinate \\
+		\texttt{categories} & 39 & Knoten \texttt{:Category} + \texttt{[:SUBCATEGORY\_OF]} & 3-stufige Hierarchie (Wurzeln ohne Elternkante) \\
+		\texttt{customers} & 300 & Knoten \texttt{:Customer} & Hauptentität (\texttt{customerId} eindeutig) \\
+		\texttt{products} & 150 & Knoten \texttt{:Product} + \texttt{[:IN\_CATEGORY]} & FK \texttt{category\_id} wird zu Kante \\
+		\texttt{addresses} & 300 & Knoten \texttt{:Address} + \texttt{[:LIVES\_AT]}, \texttt{[:IN\_CITY]} & Verbindet Kunde und Stadt \\
+		\texttt{suppliers} & 20 & Knoten \texttt{:Supplier} + \texttt{[:LOCATED\_IN]} & FK \texttt{city\_id} wird zu Kante \\
+		\texttt{warehouses} & 6 & Knoten \texttt{:Warehouse} + \texttt{[:LOCATED\_IN]} & FK \texttt{city\_id} wird zu Kante \\
+		\texttt{devices} & 407 & Knoten \texttt{:Device} & Endgerät für Betrugsanalyse (UC3) \\
+		\texttt{payment\_methods} & 395 & Knoten \texttt{:PaymentMethod} & Zahlungsmittel für Betrugsanalyse (UC3) \\
+		\texttt{orders} & 1.590 & Knoten \texttt{:Order} + \texttt{[:PLACED]} & FK \texttt{customer\_id} entfällt; \texttt{total} beim Import berechnet \\
+		\midrule
+		\texttt{order\_items} & 4.643 & Beziehung \texttt{[:CONTAINS \{quantity, unitPrice\}]} & Join-Tabelle wird Kante mit Attributen \\
+		\texttt{product\_suppliers} & 348 & Beziehung \texttt{[:SUPPLIES \{leadTimeDays\}]} & Join-Tabelle wird Kante mit Lieferzeit \\
+		\texttt{warehouse\_stock} & 463 & Beziehung \texttt{[:STOCKS \{quantity\}]} & Join-Tabelle wird Kante mit Bestand \\
+		\texttt{roads} & 48 & Beziehung \texttt{[:ROAD\_TO \{distanceKm, durationMin\}]} & Straßen- und Fährnetz zwischen \texttt{:City}-Knoten \\
+		\texttt{customer\_devices} & 413 & Beziehung \texttt{[:USES\_DEVICE \{lastSeen\}]} & Join-Tabelle mit Zeitstempel \\
+		\texttt{customer\_payments} & 402 & Beziehung \texttt{[:PAYS\_WITH]} & Reine m:n-Verbindungskante \\
+		\texttt{referrals} & 109 & Beziehung \texttt{[:REFERRED \{date\}]} & Gerichtete Selbstreferenz (\texttt{Werber -> Geworbener}) \\
+		\texttt{ratings} & 324 & Beziehung \texttt{[:RATED \{stars, date\}]} & Kundenbewertung als Kante \\
+		\bottomrule
+	\end{tabular}%
+	}
+\end{table}
