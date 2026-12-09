@@ -112,7 +112,7 @@
 \newcommand{\mkbibnodate}{o\adddot J\adddot}        % o. J.
 \AtEveryBibitem{\iffieldundef{year}{\restorefield{year}{\mkbibnodate}}{}}
 \let\blxcite\cite                   % Original-\cite sichern
-\renewrobustcmd{\cite}[1]{(vgl.~\blxcite{#1})}  % \cite{x} -> (vgl. [1])
+\renewrobustcmd{\cite}[2][]{(vgl.~\ifblank{#1}{\blxcite{#2}}{\blxcite[#1]{#2}})}  % \cite{x} -> (vgl. [1]), \cite[S.~5]{x} -> (vgl. [1, S. 5])
 \usepackage{csquotes}               % Zitierung mit Sprache verknüpfen
 
 %% Querverweise und Links

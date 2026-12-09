@@ -11,8 +11,8 @@ Graphdatenbanken sind vor allem dort nützlich, wo die Aussagekraft der Daten in
 	\item \textbf{Betrugserkennung und Forensik:} Aufdecken verdeckter Eigentümerstrukturen (wie bei den Panama Papers, vgl.~\parencite{icij2016panama}), verschleierter Geldflüsse oder von Betrugsringen über gemeinsam genutzte Geräte, Konten und IP-Adressen sowie über zyklische Empfehlungen.
 	\item \textbf{Echtzeit-Empfehlungssysteme:} Personalisierte Vorschläge für Käufe, Inhalte und Kontakte auf Basis gemeinsamer Bestellhistorien, Bewertungen und sozialer Nähe. Im Graphen lassen sie sich zur Laufzeit ohne teure Ketten aus vielen Joins berechnen.
 	\item \textbf{Lieferketten-, Logistik- und Netzwerkanalyse:} Routenplanung in Verkehrsnetzen mit mehreren Verkehrsmitteln, Analysen der Auswirkungen bei Ausfällen von Lieferanten oder Infrastruktur sowie Abhängigkeitsgraphen im IT-Betrieb.
-	\item \textbf{Wissensgraphen und GraphRAG:} Vernetzte Wissensbasen (\emph{Knowledge Graphs}) können großen Sprachmodellen als zusätzlicher strukturierter Kontext dienen (\emph{Retrieval-Augmented Generation}). Zusammenhänge zwischen Fakten lassen sich so nachvollziehbar abfragen.
-	\item \textbf{Identity and Access Management:} Abbildung feingranularer Berechtigungen über Organisationseinheiten, Rollen, Gruppen und vererbte Zugriffsrechte.
+	\item \textbf{Wissensgraphen und GraphRAG:} Vernetzte Wissensbasen (\emph{Knowledge Graphs}) können großen Sprachmodellen als zusätzlicher strukturierter Kontext dienen (\emph{Retrieval-Augmented Generation}). Zusammenhänge zwischen Fakten lassen sich so nachvollziehbar abfragen \cite{edge2024graphrag,peng2024graphrag}.
+	\item \textbf{Identity and Access Management:} Abbildung feingranularer Berechtigungen zwischen Benutzern, Organisationseinheiten und Ressourcen in hierarchischen und nicht hierarchischen Strukturen \cite[S.~110--111]{robinson2015graph}.
 \end{itemize}
 
 Für Arbeitslasten, bei denen kaum Beziehungen verfolgt werden, eignet sich Neo4j dagegen nur eingeschränkt \cite{robinson2015graph}. Beispiele sind klassische Buchhaltungssysteme der Online-Transaktionsverarbeitung (\ac{OLTP}) mit wenigen festen Verknüpfungen, hochfrequente Zeitreihen- und Sensordaten sowie reine Massenauswertungen über ganze Tabellen (\ac{OLAP}). Relationale oder spaltenorientierte Systeme erreichen hier oft höhere Schreibdurchsätze, lassen sich leichter partitionieren und sind besser in bestehende Werkzeuge eingebunden.
@@ -39,7 +39,7 @@ Tabelle~\ref{tab:pros-cons} fasst die wichtigsten Stärken und Schwächen von Ne
 		\textbf{Komplexe horizontale Skalierung:} Allgemeines Graph-Sharding ist NP-schwer; Kanten über Rechnergrenzen hinweg zerstören lokale Zeigersprünge. \\
 		\addlinespace
 		\textbf{Integrierte Graph Analytics:} Die \ac{GDS}-Bibliothek führt PageRank, Louvain, Dijkstra oder Betweenness direkt auf In-Memory-Projektionen aus. &
-		\textbf{Funktionsgrenzen der Community Edition:} Clusterbetrieb, Multi-Datenbank-Hosting, \ac{RBAC} und Neo4j Bloom sind Enterprise/Aura vorbehalten. \\
+		\textbf{Funktionsgrenzen der Community Edition:} Clusterbetrieb, Multi-Datenbank-Hosting und \ac{RBAC} sind der Enterprise Edition vorbehalten, Neo4j Bloom ist nur eingeschränkt nutzbar. \\
 		\addlinespace
 		\textbf{Schemaoptionalität und Speichereffizienz:} Flexible Erweiterung um neue Labels/Kanten; bei L 15,0\,\% geringerer Dateibedarf durch Entfall von Join-Tabellen. &
 		\textbf{Basis-Overhead und Einarbeitung:} Ein Grundaufwand von rund 5\,ms je Anfrage bremst kleine Abfragen gegenüber gecachtem \ac{SQL}; Modellierung erfordert Umdenken. \\
