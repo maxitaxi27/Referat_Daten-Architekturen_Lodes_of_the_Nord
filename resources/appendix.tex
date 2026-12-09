@@ -3,6 +3,7 @@
 \addchap{Anhang}
 \begin{itemize}
 	\item \ref{apx:schema} Schema- und Datensatzübersicht „Lodes of the Nord“ \dotfill{} \pageref{apx:schema}
+	\item \ref{apx:benchmark} Messumgebung, Abfragen und Kennwerte des Benchmarks \dotfill{} \pageref{apx:benchmark}
 \end{itemize}
 
 \chapter{Schema- und Datensatzübersicht „Lodes of the Nord“}
@@ -41,4 +42,177 @@ Tabelle~\ref{tab:schema-mapping} dokumentiert vollständig die 18 relationalen A
 		\bottomrule
 	\end{tabular}%
 	}
+\end{table}
+
+\chapter{Messumgebung, Abfragen und Kennwerte des Benchmarks}
+\label{apx:benchmark}
+
+Die Messwerte in Kapitel~6 stammen aus zwei vollständigen Benchmark-Läufen des Projekts \emph{„Lodes of the Nord“} am 02.11.2026, je einer für Datensatz~M und~L \cite{stoetter2026lodes}. Dieser Anhang dokumentiert die Messumgebung, den Ablauf, die gemessenen Abfragen und die Kennwerte aller Einzelmessungen. Quellcode und Rohdaten sind Teil des unveröffentlichten Projekts und können auf Anfrage bereitgestellt werden.
+
+\section{Messumgebung und Ablauf}
+
+Tabelle~\ref{tab:benchmark-setup} fasst die Konfiguration beider Systeme zusammen. Beide liefen als Docker-Container auf demselben Rechner.
+
+\begin{table}[htbp]
+	\centering
+	\caption{Konfiguration der Benchmark-Umgebung.}
+	\label{tab:benchmark-setup}
+	\begin{tabularx}{\textwidth}{@{}p{0.27\textwidth}X@{}}
+		\toprule
+		\textbf{Merkmal} & \textbf{Einstellung} \\
+		\midrule
+		Neo4j & 5.26 Community Edition (Docker-Image \texttt{neo4j:5.26-community}) mit \ac{APOC} und \ac{GDS}; \ac{JVM}-Heap 1\,GB initial und 2\,GB maximal, Page Cache 1\,GB \\
+		PostgreSQL & 16 (Docker-Image \texttt{postgres:16}) in Standardkonfiguration \\
+		Client & Python mit den offiziellen Treibern \texttt{neo4j} (Bolt) und \texttt{psycopg}~3 \\
+		Datensätze & Seed~42; M mit 298.545 und L mit 2.908.185 importierten Zeilen \\
+		Wiederholungen & Abfragen: 3 Warm-ups und 10 gewertete Läufe; Import: 1 Lauf; Speicher: 1 Messung \\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+Ein Benchmark-Lauf läuft für jeden Datensatz in folgenden Schritten ab:
+\begin{enumerate}
+	\item \textbf{Import:} Beide Datenbanken werden geleert und neu befüllt. Die Importdauer wird je System einmal gemessen.
+	\item \textbf{Prüfung der Datenmengen:} Das Skript vergleicht die Zeilenzahlen aller 18 PostgreSQL-Tabellen sowie die Anzahl der Knoten je Label und der Beziehungen je Typ in Neo4j mit den Vorgaben des Datengenerators.
+	\item \textbf{Startknoten:} Als Startkunde für Werbenetz und Empfehlungen dient der Kunde mit den meisten ausgehenden Empfehlungen. Beide Systeme müssen dabei denselben Kunden ermitteln.
+	\item \textbf{Abfragen:} Jede Abfrage läuft dreimal zum Aufwärmen und danach zehnmal gewertet. Die Reihenfolge der beiden Systeme wechselt von Lauf zu Lauf. Nach jeder Ausführung werden die Ergebnisse beider Systeme verglichen; bei einer Abweichung bricht der Benchmark ab.
+	\item \textbf{Zeitmessung:} Die Laufzeit wird auf dem Client gemessen. Bei Neo4j umfasst sie das Öffnen einer Treibersitzung, die Ausführung und das vollständige Abholen des Ergebnisses. Bei PostgreSQL umfasst sie Ausführung und Abholen über eine bereits geöffnete Verbindung.
+	\item \textbf{Speicher:} Gemessen wird die Größe des Datenbankverzeichnisses der Neo4j-Datenbank und der Wert von \texttt{pg\_database\_size()}, jeweils ohne Transaktionsprotokolle.
+\end{enumerate}
+
+Der Median ist bei zehn Werten der Mittelwert aus fünftem und sechstem Wert der sortierten Messreihe. Der Nearest-Rank-p95 ist der Wert an Position $\lceil 0{,}95 \cdot n \rceil$ der sortierten Messreihe und entspricht bei $n = 10$ dem Maximum.
+
+\section{Gemessene Abfragen}
+
+Die Werbenetz-Abfrage zeigt Skript~\ref{scr:sql-vs-cypher} in Kapitel~5. Im Benchmark wird die maximale Tiefe von 1 bis 5 variiert. Die Skripte~\ref{scr:bench-recommendations} und~\ref{scr:bench-revenue} zeigen die beiden weiteren Abfragen. Der Parameter \texttt{\$1} bzw.\ \texttt{\$customer\_id} ist der Startkunde.
+
+\begin{lstlisting}[language=Cypher,caption={Produktempfehlung per Collaborative Filtering in Cypher (oben) und SQL (unten).},captionpos=t,label=scr:bench-recommendations]
+MATCH (c:Customer {customerId: $customer_id})-[:PLACED]->(:Order)
+      -[:CONTAINS]->(own:Product)
+WITH c, collect(DISTINCT own) AS customer_products
+UNWIND customer_products AS shared
+MATCH (shared)<-[:CONTAINS]-(:Order)<-[:PLACED]-(other:Customer)
+WHERE other <> c
+WITH DISTINCT c, customer_products, other
+MATCH (other)-[:PLACED]->(:Order)-[:CONTAINS]->(rec:Product)
+WHERE NOT rec IN customer_products
+RETURN rec.productId AS product_id, count(DISTINCT other) AS score
+ORDER BY score DESC, product_id ASC
+LIMIT 5
+
+-- SQL
+WITH customer_products AS (
+    SELECT DISTINCT own_item.product_id
+    FROM orders AS own_order
+    JOIN order_items AS own_item ON own_item.order_id = own_order.order_id
+    WHERE own_order.customer_id = $1
+),
+similar_customers AS (
+    SELECT DISTINCT shared_order.customer_id
+    FROM customer_products AS cp
+    JOIN order_items AS shared_item ON shared_item.product_id = cp.product_id
+    JOIN orders AS shared_order ON shared_order.order_id = shared_item.order_id
+    WHERE shared_order.customer_id <> $1
+),
+recommendation_candidates AS (
+    SELECT candidate.customer_id, recommendation_item.product_id
+    FROM similar_customers AS candidate
+    JOIN orders AS other_order ON other_order.customer_id = candidate.customer_id
+    JOIN order_items AS recommendation_item
+      ON recommendation_item.order_id = other_order.order_id
+    WHERE NOT EXISTS (
+          SELECT 1
+          FROM customer_products AS already_bought
+          WHERE already_bought.product_id = recommendation_item.product_id
+      )
+)
+SELECT product_id, count(DISTINCT customer_id) AS score
+FROM recommendation_candidates
+GROUP BY product_id
+ORDER BY score DESC, product_id ASC
+LIMIT 5
+\end{lstlisting}
+
+\begin{lstlisting}[language=Cypher,caption={Umsatz je Kategorie und Monat in Cypher (oben) und SQL (unten).},captionpos=t,label=scr:bench-revenue]
+MATCH (o:Order)-[item:CONTAINS]->(:Product)-[:IN_CATEGORY]->(category:Category)
+RETURN category.name AS category, o.date.year AS year, o.date.month AS month,
+       round(sum(item.quantity * item.unitPrice), 2) AS revenue
+ORDER BY category, year, month
+
+-- SQL
+SELECT category.name AS category,
+       extract(year FROM o.order_date)::INTEGER AS year,
+       extract(month FROM o.order_date)::INTEGER AS month,
+       round(sum(item.quantity * item.unit_price), 2) AS revenue
+FROM orders AS o
+JOIN order_items AS item ON item.order_id = o.order_id
+JOIN products AS product ON product.product_id = item.product_id
+JOIN categories AS category ON category.category_id = product.category_id
+GROUP BY category.name, year, month
+ORDER BY category, year, month
+\end{lstlisting}
+
+\section{Kennwerte der Einzelmessungen}
+
+Die Tabellen~\ref{tab:benchmark-raw-m} und~\ref{tab:benchmark-raw-l} geben für jede Abfrage Minimum, Median und Maximum der zehn gewerteten Läufe an. Das Maximum entspricht dem in Tabelle~\ref{tab:benchmark-results} angegebenen p95-Wert. Tabelle~\ref{tab:benchmark-raw-import} enthält die Importdauer und den Speicherbedarf.
+
+\begin{table}[htbp]
+	\centering
+	\caption{Laufzeiten in ms auf Datensatz M ($n = 10$ je Abfrage und System). Eigene Messung \parencite{stoetter2026lodes}.}
+	\label{tab:benchmark-raw-m}
+	\small
+	\begin{tabular}{@{}lrrrrrr@{}}
+		\toprule
+		& \multicolumn{3}{c}{\textbf{Neo4j}} & \multicolumn{3}{c}{\textbf{PostgreSQL}} \\
+		\cmidrule(lr){2-4} \cmidrule(l){5-7}
+		\textbf{Abfrage} & \textbf{Min} & \textbf{Median} & \textbf{Max} & \textbf{Min} & \textbf{Median} & \textbf{Max} \\
+		\midrule
+		Werbenetz, Tiefe 1 & 3,936 & 6,069 & 12,446 & 0,486 & 1,161 & 2,551 \\
+		Werbenetz, Tiefe 2 & 4,494 & 5,421 & 8,484 & 0,587 & 0,827 & 1,377 \\
+		Werbenetz, Tiefe 3 & 3,298 & 4,922 & 9,385 & 0,570 & 0,772 & 1,119 \\
+		Werbenetz, Tiefe 4 & 3,610 & 5,409 & 8,040 & 0,658 & 1,025 & 1,226 \\
+		Werbenetz, Tiefe 5 & 4,236 & 5,746 & 10,507 & 0,646 & 1,079 & 1,288 \\
+		Empfehlungen Top 5 & 190,249 & 196,661 & 234,323 & 304,266 & 331,751 & 372,846 \\
+		Kategorie-/Monatsumsatz & 314,745 & 355,947 & 474,411 & 676,510 & 752,312 & 991,698 \\
+		\bottomrule
+	\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+	\centering
+	\caption{Laufzeiten in ms auf Datensatz L ($n = 10$ je Abfrage und System). Eigene Messung \parencite{stoetter2026lodes}.}
+	\label{tab:benchmark-raw-l}
+	\small
+	\begin{tabular}{@{}lrrrrrr@{}}
+		\toprule
+		& \multicolumn{3}{c}{\textbf{Neo4j}} & \multicolumn{3}{c}{\textbf{PostgreSQL}} \\
+		\cmidrule(lr){2-4} \cmidrule(l){5-7}
+		\textbf{Abfrage} & \textbf{Min} & \textbf{Median} & \textbf{Max} & \textbf{Min} & \textbf{Median} & \textbf{Max} \\
+		\midrule
+		Werbenetz, Tiefe 1 & 6,106 & 7,403 & 22,329 & 7,529 & 11,483 & 13,467 \\
+		Werbenetz, Tiefe 2 & 5,055 & 7,050 & 11,502 & 12,649 & 14,860 & 24,043 \\
+		Werbenetz, Tiefe 3 & 5,189 & 5,596 & 9,135 & 17,536 & 20,553 & 27,277 \\
+		Werbenetz, Tiefe 4 & 5,005 & 6,242 & 7,873 & 22,079 & 26,526 & 41,174 \\
+		Werbenetz, Tiefe 5 & 4,785 & 6,584 & 16,420 & 22,512 & 27,513 & 42,348 \\
+		Empfehlungen Top 5 & 2.736,210 & 3.505,615 & 4.970,788 & 10.124,655 & 13.004,381 & 14.711,542 \\
+		Kategorie-/Monatsumsatz & 4.416,931 & 4.818,733 & 5.544,052 & 5.521,457 & 6.174,808 & 6.713,261 \\
+		\bottomrule
+	\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+	\centering
+	\caption{Importdauer (ein Lauf) und Speicherbedarf der Datenbankdateien ohne Transaktionsprotokolle. Eigene Messung \parencite{stoetter2026lodes}.}
+	\label{tab:benchmark-raw-import}
+	\small
+	\begin{tabular}{@{}llrrr@{}}
+		\toprule
+		\textbf{Datensatz} & \textbf{System} & \textbf{Import (ms)} & \textbf{Speicher (Byte)} & \textbf{Speicher (MiB)} \\
+		\midrule
+		M & Neo4j & 52.260,863 & 52.177.171 & 49,76 \\
+		M & PostgreSQL & 9.462,416 & 42.621.975 & 40,65 \\
+		L & Neo4j & 340.207,554 & 269.844.563 & 257,34 \\
+		L & PostgreSQL & 117.564,023 & 317.545.495 & 302,83 \\
+		\bottomrule
+	\end{tabular}
 \end{table}

@@ -111,6 +111,8 @@
 \loadbibresources			% Lädt die Resourcen aus der config Datei
 \newcommand{\mkbibnodate}{o\adddot J\adddot}        % o. J.
 \AtEveryBibitem{\iffieldundef{year}{\restorefield{year}{\mkbibnodate}}{}}
+\let\blxcite\cite                   % Original-\cite sichern
+\renewrobustcmd{\cite}[1]{(vgl.~\blxcite{#1})}  % \cite{x} -> (vgl. [1])
 \usepackage{csquotes}               % Zitierung mit Sprache verknüpfen
 
 %% Querverweise und Links
@@ -123,7 +125,7 @@
     pdfpagemode=UseOutlines,
     pdfdisplaydoctitle=true,
     pdflang={de},
-    colorlinks = false,
+    hidelinks,
 	linkcolor=LinkColor,
 	citecolor=LinkColor,
 	filecolor=LinkColor,

@@ -1,8 +1,8 @@
 %!TEX root = ../main.tex
 
-\chapter{Verteilte Systeme, Cluster-Architektur, Raft-Konsens und CAP-Theorem}
+\chapter{Verteilte Systeme, Cluster-Architektur und -Management, Raft-Konsens und CAP-Theorem}
 
-Eine einzelne Datenbankinstanz ist durch den Speicher und die CPU eines Servers begrenzt. Produktive Unternehmensanwendungen müssen aber Hardwareausfälle überstehen, ohne Unterbrechung gewartet werden können und Lese- und Schreiblast auf mehrere Rechner verteilen \cite{kleppmann2017ddia}. Beim Übergang zu einem verteilten \ac{DBMS} ändern sich die Anforderungen an die Architektur grundlegend, weil der Zustand zwischen getrennten Knoten über ein unzuverlässiges Netzwerk abgeglichen werden muss.
+Eine einzelne Datenbankinstanz ist durch den Speicher und die CPU eines Servers begrenzt. Produktive Unternehmensanwendungen müssen aber Hardwareausfälle überstehen, ohne Unterbrechung gewartet werden können und Lese- und Schreiblast auf mehrere Rechner verteilen \cite{kleppmann2017ddia}. Beim Übergang zu einem verteilten \ac{DBMS} ändern sich die Anforderungen an die Architektur grundlegend, weil der Zustand zwischen getrennten Knoten über ein unzuverlässiges Netzwerk abgeglichen werden muss. Zu den Verwaltungsaufgaben der Einzelinstanz aus Kapitel~3 kommen damit neue hinzu: Das \ac{DBMS} muss entscheiden, welcher Server welche Daten hält, Server aufnehmen und entfernen und auf Ausfälle reagieren. Dieses Kapitel geht deshalb der zweiten Forschungsfrage (FF2) nach, wie Neo4j-Cluster verwaltet und über Raft abgesichert werden und welche Konsistenzgarantien daraus folgen.
 
 \section{Verteilte Graphdatenbanken: Replikation versus Partitionierung}
 
@@ -12,16 +12,73 @@ Key-Value- und Dokumentdatenbanken können ihre Datensätze über einen Partitio
 
 Jede zerschnittene Kante kostet aber den wichtigsten Vorteil der nativen Graphverarbeitung. Statt im lokalen Adressraum einem Zeiger zu folgen, was im Nano- bis Mikrosekundenbereich liegt (\emph{Index-free Adjacency}), muss die Traversierung einen Netzwerkaufruf (\ac{RPC}) im Millisekundenbereich absetzen und Transaktionen über mehrere Server koordinieren \cite{robinson2015graph,besta2023demystifying}. Tiefe Abfragen über mehrere Hops werden bei willkürlichem Graph-Sharding dadurch deutlich langsamer.
 
+Abbildung~\ref{fig:graph-sharding} zeigt dieses Problem an einem Graphen, der auf zwei Server aufgeteilt ist.
+
+\begin{figure}[htbp]
+	\centering
+	\resizebox{0.86\linewidth}{!}{%
+	\begin{tikzpicture}[
+		vertex/.style={circle, draw=chapterBlue, fill=blue!8, thick, minimum size=8mm, font=\scriptsize},
+		supernode/.style={circle, draw=chapterBlue, fill=chapterBlue!25, very thick, minimum size=11mm, font=\scriptsize\bfseries},
+		server/.style={draw=black!55, fill=black!2, rounded corners=4pt, thick},
+		local/.style={draw=chapterBlue, thick},
+		cut/.style={draw=red!70!black, thick, dashed},
+		note/.style={font=\scriptsize, align=center}
+	]
+		% Server A
+		\node[server, minimum width=52mm, minimum height=42mm, label={[font=\footnotesize\bfseries]above:Server A (Partition 1)}] (srvA) at (2.4, 0.6) {};
+		\node[vertex] (a1) at (0.9, 1.8) {1};
+		\node[vertex] (a2) at (3.0, 2.0) {2};
+		\node[vertex] (a3) at (0.8, -0.4) {3};
+		\node[supernode] (a4) at (3.3, -0.2) {4};
+
+		% Server B
+		\node[server, minimum width=52mm, minimum height=42mm, label={[font=\footnotesize\bfseries]above:Server B (Partition 2)}] (srvB) at (9.6, 0.6) {};
+		\node[vertex] (b1) at (8.4, 1.9) {5};
+		\node[vertex] (b2) at (10.9, 1.6) {6};
+		\node[vertex] (b3) at (8.6, -0.5) {7};
+		\node[vertex] (b4) at (10.8, -0.3) {8};
+
+		% lokale Kanten
+		\draw[local] (a1) -- (a2);
+		\draw[local] (a1) -- (a3);
+		\draw[local] (a3) -- (a4);
+		\draw[local] (a2) -- (a4);
+		\draw[local] (b1) -- (b2);
+		\draw[local] (b1) -- (b3);
+		\draw[local] (b3) -- (b4);
+		\draw[local] (b2) -- (b4);
+
+		% geschnittene Kanten
+		\draw[cut] (a2) -- (b1);
+		\draw[cut] (a4) -- (b1);
+		\draw[cut] (a4) -- (b3);
+
+		% Kantenschnitt
+		\draw[red!70!black, very thick, dotted] (6.0, -1.8) -- (6.0, 2.9) node[above, note, text=red!70!black] {Kantenschnitt\\(Edge-Cut)};
+
+		% Legende
+		\draw[local] (0.2, -2.6) -- (1.0, -2.6) node[right, note, align=left] {lokale Kante: Zeigersprung im Speicher\\(Nano- bis Mikrosekunden)};
+		\draw[cut] (7.4, -2.6) -- (8.2, -2.6) node[right, note, align=left] {geschnittene Kante: Netzwerkaufruf (\ac{RPC})\\(Millisekunden)};
+		\node[note, anchor=north] at (3.3, -0.95) {Supernode};
+	\end{tikzpicture}%
+	}
+	\caption{Partitionierung eines Graphen auf zwei Server. Jede geschnittene Kante erzwingt bei der Traversierung einen Netzwerkaufruf. Eigene Darstellung in Anlehnung an \parencite{robinson2015graph,besta2023demystifying}.}
+	\label{fig:graph-sharding}
+\end{figure}
+
+Der Supernode~4 verdeutlicht zusätzlich, warum skalenfreie Graphen schwer zu partitionieren sind. Knoten mit vielen Kanten sind mit beiden Teilen des Graphen verbunden, sodass jede Zuordnung zu einem Server einige Kanten zerschneidet.
+
 Neo4j setzt deshalb vor allem auf eine \textbf{vollständige Replikation je logischer Datenbank}. Jeder Server, der eine Datenbank im Cluster hält, speichert den gesamten Graphen dieser Datenbank lokal. Traversierungen laufen so weiterhin ohne Netzwerkkommunikation ab \cite{neo4j2026clustering}. Wird der Graph trotzdem zu groß für einen einzelnen Server oder müssen Daten aus regulatorischen Gründen regional getrennt werden, bietet die Enterprise Edition \textbf{Composite Databases} an, den Nachfolger von \emph{Neo4j Fabric} \cite{neo4j2026composite}. Dabei legt der Architekt fachlich sinnvolle Partitionen fest, zum Beispiel nach Regionen oder Jahrgängen, und speichert sie als eigene Teildatenbanken. Eine logische Verbunddatenbank verknüpft diese Teile und koordiniert verteilte Cypher-Teilabfragen (\texttt{CALL \{ USE graph ... \}}). Innerhalb jedes Teilgraphen bleibt die lokale Index-free Adjacency erhalten.
 
-\section{Cluster-Architektur und verteiltes Management in Neo4j}
+\section{Cluster-Architektur und Rollen in Neo4j}
 
 Clusterbetrieb gibt es nur in der Neo4j Enterprise Edition und im verwalteten Cloud-Dienst Neo4j Aura. Die Community Edition läuft nur als einzelne Instanz \cite{neo4j2026clustering}. Seit Neo4j~5 beruht das verteilte System auf dem \emph{Autonomous Clustering}, bei dem die Rollen pro Datenbank verteilt werden \cite{neo4j2026clustering,neo4j2026clusteringinternals}:
 
 \begin{itemize}
 	\item \textbf{Primary-Server:} Ein Primary hält eine vollständige Kopie der zugewiesenen Datenbank und nimmt am Konsensprotokoll teil. Die Primaries jeder replizierten Datenbank bilden eine eigene Raft-Gruppe. Darin ist genau ein Knoten \emph{Leader} und koordiniert die Schreibtransaktionen, die übrigen sind \emph{Follower}. Primaries beantworten Schreib- und Leseanfragen \cite{neo4j2026clusteringinternals}.
-	\item \textbf{Secondary-Server:} Secondaries hießen in früheren Versionen \emph{Read Replicas}. Sie halten ebenfalls vollständige Kopien der Datenbank, haben im Raft-Konsens aber kein Stimmrecht. Die vom Primary-Quorum bereits bestätigten Transaktionsprotokolle erhalten sie asynchron per \emph{Transaction Log Shipping} von den Primaries \cite{neo4j2026clustering}. Weil Secondaries den Schreibkonsens nicht belasten, kann man Lesezugriffe, Reporting oder speicherintensive \ac{GDS}-Analysen auf zusätzliche Secondaries verteilen, ohne die Schreiblatenz direkt zu erhöhen.
-	\item \textbf{Cluster-Management über die \texttt{system}-Datenbank:} Den gesamten Verbund koordiniert die \texttt{system}-Datenbank. Sie liegt auf allen Servern und wird zwischen den dafür vorgesehenen Primary-Servern per Raft repliziert \cite{neo4j2026clusteringinternals}. Sie speichert die Topologie, die Server-Mitgliedschaften, Benutzer und Rollen sowie Zuweisungsregeln, etwa wie viele Primaries und Secondaries jede Fachdatenbank haben soll. Durch das \emph{Autonomous Clustering} kann der Leader für Datenbank~A auf Server~1 liegen und gleichzeitig der Leader für Datenbank~B auf Server~2. Fällt ein Server aus, verteilt das Cluster-Management die betroffenen Datenbanken selbstständig auf die verbliebenen Knoten.
+	\item \textbf{Secondary-Server:} Secondaries hießen in früheren Versionen \emph{Read Replicas}. Sie halten ebenfalls vollständige Kopien der Datenbank, haben im Raft-Konsens aber kein Stimmrecht. Neue, vom Primary-Quorum bereits bestätigte Transaktionen erhalten sie über asynchrone Replikation, indem sie regelmäßig bei den Primaries danach fragen (\emph{Polling}) \cite{neo4j2026clustering}. Weil Secondaries den Schreibkonsens nicht belasten, kann man Lesezugriffe, Reporting oder speicherintensive \ac{GDS}-Analysen auf zusätzliche Secondaries verteilen, ohne die Schreiblatenz direkt zu erhöhen.
+	\item \textbf{Cluster-Management über die \texttt{system}-Datenbank:} Den gesamten Verbund koordiniert die \texttt{system}-Datenbank. Sie liegt auf allen Servern und wird zwischen den dafür vorgesehenen Primary-Servern per Raft repliziert \cite{neo4j2026clusteringinternals}. Sie speichert die Topologie, die Server-Mitgliedschaften, Benutzer und Rollen sowie Zuweisungsregeln, etwa wie viele Primaries und Secondaries jede Fachdatenbank haben soll. Wie das Cluster-Management auf dieser Grundlage Server aufnimmt, Datenbanken platziert und auf Ausfälle reagiert, beschreibt Abschnitt~\ref{sec:cluster-management}.
 \end{itemize}
 
 Für den Client verbirgt das Routing-Protokoll (\texttt{neo4j://}) diese Topologie \cite{neo4j2026clusteringinternals}. Beim Verbindungsaufbau lädt der offizielle Treiber die aktuelle Routing-Tabelle vom Cluster. Sie ordnet die Server-Adressen drei Rollen zu: \emph{Writer} (der aktuelle Raft-Leader), \emph{Reader} (Follower und Secondaries) und \emph{Router}. Markiert eine Anwendung eine Transaktion als Schreibsitzung (\texttt{execute\_write}), schickt der Treiber sie an den aktuellen Leader. Lesesitzungen (\texttt{execute\_read}) verteilt er auf die verfügbaren Reader. Wechselt der Leader, wird der Treiber aufgefordert, seine Routing-Tabelle zu erneuern, und wiederholt die Transaktionen automatisch.
@@ -57,16 +114,85 @@ Abbildung~\ref{fig:neo4j-cluster} zeigt das Zusammenspiel von Client-Routing, Pr
 		\draw[route] (driver.east) -- node[above, font=\scriptsize] {Reads} node[below, font=\scriptsize] {(+ Bookmark)} (follower1.west);
 		\draw[raft] (leader) -- (follower1);
 		\draw[raft] (follower1) -- (follower2);
-		\draw[async] (leader.east) -- node[above, sloped, font=\scriptsize] {Log Shipping} (sec1.west);
+		\draw[async] (leader.east) -- node[above, sloped, font=\scriptsize] {Replikation} (sec1.west);
 		\draw[async] (follower2.east) -- node[below, sloped, font=\scriptsize] {asynchron} (sec2.west);
 		\draw[route, dotted] (driver.south) |- (system.west);
 	\end{tikzpicture}%
 	}
-	\caption{Cluster-Architektur von Neo4j mit Routing-Treiber, Primary-Raft-Gruppe, Secondaries und Systemkatalog. Eigene Darstellung in Anlehnung an \cite{neo4j2026clustering,neo4j2026clusteringinternals}.}
+	\caption{Cluster-Architektur von Neo4j mit Routing-Treiber, Primary-Raft-Gruppe, Secondaries und Systemkatalog. Eigene Darstellung in Anlehnung an \parencite{neo4j2026clustering,neo4j2026clusteringinternals}.}
 	\label{fig:neo4j-cluster}
 \end{figure}
 
+\section{Verteiltes Management im Neo4j-Cluster}
+\label{sec:cluster-management}
+
+Replikation allein macht aus mehreren Servern noch kein verteiltes \ac{DBMS}. Das System muss auch festlegen, welcher Server welche Datenbank in welcher Rolle hält, wie neue Server aufgenommen werden und wie es auf Ausfälle reagiert. In Neo4j übernimmt diese Aufgaben das Cluster-Management auf Basis der \texttt{system}-Datenbank \cite{neo4j2026clustering,neo4j2026clusteringinternals}. Administratoren beschreiben dabei mit Cypher-Verwaltungsbefehlen einen gewünschten Zielzustand, zum Beispiel die Anzahl der Kopien einer Datenbank. Weil die \texttt{system}-Datenbank selbst per Raft repliziert wird, kennen alle Server denselben Zielzustand. Auf jedem Server beobachtet eine interne Komponente, der \emph{Reconciler}, diesen angeforderten Zustand und passt den Server daran an \cite{neo4j2026clustering}. Sie startet also etwa eine neue Datenbankkopie oder beendet eine alte. Dieses deklarative Vorgehen ist der Kern des \emph{Autonomous Clustering}.
+
+\subsection{Lebenszyklus der Server}
+
+Ein neuer Server findet die übrigen Mitglieder beim Start über die \emph{Discovery} und meldet sich beim Cluster an. Er hat danach den Zustand \emph{Free}: Das Cluster kennt ihn, weist ihm aber noch keine Fachdatenbanken zu. Erst der Befehl \texttt{ENABLE SERVER} macht ihn zu einem vollwertigen Mitglied (\emph{Enabled}), auf dem das Cluster-Management Datenbanken platzieren darf. Dabei lässt sich optional einschränken, ob der Server nur Primaries oder nur Secondaries hosten soll (\texttt{modeConstraint}) und welche Datenbanken er übernehmen darf (\texttt{allowedDatabases} oder \texttt{deniedDatabases}) \cite{neo4j2026clustering}. Bei einer vorübergehenden Störung oder vor einer Wartung sperrt die Prozedur \texttt{dbms.cluster.\allowbreak cordonServer()} den Server für neue Zuweisungen (\emph{Cordoned}). Seine bisherigen Datenbanken behält er, und \texttt{ENABLE SERVER} gibt ihn später wieder frei. Soll ein Server dauerhaft wegfallen, verschiebt \texttt{DEALLOCATE DATABASES FROM SERVER} alle seine Fachdatenbanken auf andere Server (\emph{Deallocating}). Dieser Schritt lässt sich nicht rückgängig machen. Sind alle Datenbanken verschoben, wechselt der Server automatisch in den Zustand \emph{Deallocated} und hält nur noch die \texttt{system}-Datenbank. Erst dann nimmt ihn \texttt{DROP SERVER} endgültig aus dem Cluster (\emph{Dropped}) \cite{neo4j2026clustering}. Abbildung~\ref{fig:server-lifecycle} fasst diese sechs Zustände zusammen.
+
+\begin{figure}[htbp]
+	\centering
+	\resizebox{0.92\linewidth}{!}{%
+	\begin{tikzpicture}[
+		state/.style={draw=chapterBlue, fill=blue!8, thick, rounded corners=3pt, align=center, minimum width=28mm, minimum height=11mm, font=\small\bfseries},
+		endstate/.style={state, draw=black!55, fill=black!6},
+		desc/.style={font=\footnotesize, align=center, text width=40mm, text=black!75},
+		trans/.style={-{Latex[length=2.1mm]}, thick, draw=black!70},
+		cmd/.style={font=\footnotesize\ttfamily, fill=white, inner sep=1.5pt}
+	]
+		\node[circle, fill=black, inner sep=2.2pt] (start) at (-2.9, 0) {};
+		\node[state] (free) at (0, 0) {Free};
+		\node[state, fill=green!10, draw=green!50!black] (enabled) at (5.6, 0) {Enabled};
+		\node[state, fill=orange!10, draw=orange!75!black] (dealloc) at (11.2, 0) {Deallocating};
+		\node[state, fill=orange!5, draw=orange!75!black] (deallocated) at (11.2, -3.0) {Deallocated};
+		\node[endstate] (dropped) at (16.8, -3.0) {Dropped};
+		\node[state, fill=yellow!12, draw=orange!60!black] (cordoned) at (5.6, 3.0) {Cordoned};
+
+		\draw[trans] (start) -- node[above, font=\scriptsize] {Discovery} (free);
+		\draw[trans] (free) -- node[above, cmd] {ENABLE SERVER} (enabled);
+		\draw[trans] (enabled) -- node[above, cmd] {DEALLOCATE ...} (dealloc);
+		\draw[trans] ([xshift=-4mm]enabled.north) -- node[left, cmd] {cordonServer()} ([xshift=-4mm]cordoned.south);
+		\draw[trans] ([xshift=4mm]cordoned.south) -- node[right, cmd] {ENABLE SERVER} ([xshift=4mm]enabled.north);
+		\draw[trans] (cordoned.east) -| node[above, pos=0.3, cmd] {DEALLOCATE ...} (dealloc.north);
+		\draw[trans] (dealloc) -- node[right, font=\scriptsize] {automatisch} (deallocated);
+		\draw[trans] (deallocated) -- node[above, cmd] {DROP SERVER} (dropped);
+
+		\node[desc, below=2mm of free] {im Cluster bekannt,\\hält keine Fachdatenbanken};
+		\node[desc, below=2mm of enabled] {darf Datenbanken\\hosten};
+		\node[desc, right=2mm of dealloc, anchor=west] {Datenbanken werden\\auf andere Server verschoben\\(nicht umkehrbar)};
+		\node[desc, below=2mm of deallocated] {hält nur noch die\\\texttt{system}-Datenbank};
+		\node[desc, below=2mm of dropped] {aus dem Cluster\\entfernt};
+		\node[desc, left=2mm of cordoned, anchor=east] {behält seine Datenbanken,\\erhält aber keine neuen\\(z.\,B.\ vor Wartung)};
+	\end{tikzpicture}%
+	}
+	\caption{Lebenszyklus eines Servers im Neo4j-Cluster mit den zugehörigen Verwaltungsbefehlen. Eigene Darstellung in Anlehnung an \parencite{neo4j2026clustering}.}
+	\label{fig:server-lifecycle}
+\end{figure}
+
+\subsection{Topologie und Platzierung der Datenbanken}
+
+Wie viele Kopien eine Datenbank bekommt, legt ihre \textbf{Topologie} fest. Der Befehl \texttt{CREATE DATABASE shop TOPOLOGY 3 PRIMARIES 2 SECONDARIES} erzeugt zum Beispiel eine Datenbank mit drei stimmberechtigten Primaries und zwei Secondaries \cite{neo4j2026clustering}. Auf welchen Servern diese Kopien liegen, entscheidet das Cluster-Management selbst. Eine interne Komponente, der \emph{Allocator}, wählt dafür passende Server im Zustand \emph{Enabled} aus und beachtet dabei die Topologie und die Einschränkungen der einzelnen Server. Mit \texttt{ALTER DATABASE ... SET TOPOLOGY} lässt sich die Topologie später ändern, und das Cluster legt zusätzliche Kopien an oder entfernt überzählige. Ganz ohne Unterbrechung geht das nicht immer: Wechselt eine Datenbank von einem auf mehrere Primaries, ist sie kurz nicht verfügbar. Der umgekehrte Wechsel auf einen einzigen Primary erfordert sogar ein Backup, das Löschen der Datenbank und ein erneutes Anlegen aus dem Backup \cite{neo4j2026clustering}.
+
+Mehrere Datenbanken teilen sich auf diese Weise dieselben Server. Weil jede Datenbank ihre eigene Raft-Gruppe bildet, kann der Leader für Datenbank~A auf Server~1 liegen und gleichzeitig der Leader für Datenbank~B auf Server~2. Die Schreiblast mehrerer Datenbanken verteilt sich dadurch auf mehrere Server, auch wenn jede einzelne Datenbank nur einen Leader hat. Kommen neue Server hinzu, bleiben bestehende Datenbanken zunächst, wo sie sind. Ein neuer Server erhält erst dann Datenbanken, wenn eine Datenbank angelegt, eine Topologie vergrößert oder ein anderer Server geräumt wird. Bestehende Datenbanken verteilt erst \texttt{REALLOCATE DATABASES} gleichmäßiger auf alle verfügbaren Server. Mit dem Zusatz \texttt{DRYRUN} lässt sich die geplante Umverteilung vorher prüfen \cite{neo4j2026clustering}.
+
+\subsection{Ausfallbehandlung und Überwachung}
+
+Bei Ausfällen unterscheidet das Cluster-Management zwischen kurzfristigen Störungen und dauerhaften Verlusten \cite{neo4j2026clustering,neo4j2026clusteringinternals}:
+\begin{itemize}
+	\item \textbf{Ausfall eines Followers oder Secondaries:} Solange das Quorum der Primaries erhalten bleibt, arbeitet die Datenbank ohne Unterbrechung weiter. Kehrt der Server zurück, holt er die fehlenden Transaktionen von anderen verfügbaren Servern nach (\emph{Catch-up}).
+	\item \textbf{Ausfall des Leaders:} Die Follower starten automatisch eine Wahl, und die verbliebenen Primaries bestimmen per Raft einen neuen Leader (Abschnitt~\ref{sec:raft}). Der Treiber erneuert seine Routing-Tabelle, sobald ein Schreibversuch fehlschlägt oder die Tabelle abgelaufen ist, und schickt Schreibsitzungen dann an den neuen Leader. Administratoren müssen dafür nicht eingreifen.
+	\item \textbf{Länger ausgefallener Server:} Das Cluster verschiebt die Datenbanken eines ausgefallenen Servers nicht von selbst. Ist die Störung vorübergehend, sollten Administratoren den Server mit \texttt{cordonServer()} für neue Zuweisungen sperren. Ist er dauerhaft verloren, entfernen sie ihn mit \texttt{DEALLOCATE DATABASES FROM SERVER} und \texttt{DROP SERVER}. Das Cluster-Management legt die verschiebbaren Kopien dann auf anderen Servern neu an. Kopien, die sich nicht verschieben lassen, etwa bei einer Datenbank mit nur einem Primary, müssen Administratoren neu erstellen.
+	\item \textbf{Verlust des Quorums:} Fällt die Mehrheit der Primaries einer Datenbank aus, kann ihre Raft-Gruppe keine Schreibvorgänge mehr bestätigen. Die Datenbank nimmt dann keine Schreibtransaktionen mehr an. Kehren die ausgefallenen Primaries nicht zurück, muss sie im Rahmen einer Notfallwiederherstellung (\emph{Disaster Recovery}) neu erstellt werden.
+\end{itemize}
+
+Für die Überwachung gibt es zwei zentrale Befehle. \texttt{SHOW SERVERS} listet alle Server mit ihrem Zustand, ihrer Erreichbarkeit (\emph{Health}) und den Datenbanken, die sie halten. \texttt{SHOW DATABASES} zeigt für jede Datenbank und jeden Server die aktuelle Rolle, welcher Server gerade Writer ist und ob der tatsächliche Status dem gewünschten Status entspricht \cite{neo4j2026clustering}. Weichen beide voneinander ab, ist der Abgleich noch nicht abgeschlossen oder ein Server gestört. Zusammen mit den Diagnosewerkzeugen der Einzelinstanz aus Kapitel~3 lässt sich so der Zustand des gesamten Clusters per Cypher prüfen.
+
+Insgesamt automatisiert Neo4j die häufigen Fälle des verteilten Managements: Leader-Wechsel, Routing und die Platzierung von Datenbankkopien. Dauerhafte Änderungen an der Menge der Server bleiben dagegen bewusst eine Entscheidung der Administratoren. Das ist sinnvoll, weil sonst schon ein kurzer Netzwerkfehler teure Umverteilungen großer Graphen auslösen könnte.
+
 \section{Funktionsweise des Raft-Konsensalgorithmus im Detail}
+\label{sec:raft}
 
 Damit die Primary-Gruppe auch bei Serverausfällen und verzögerten Nachrichten eine einheitliche Reihenfolge der Schreibtransaktionen einhält, nutzt Neo4j ein Konsensverfahren auf Basis des \textbf{Raft-Algorithmus} von Ongaro und Ousterhout \cite{ongaro2014raft,neo4j2026clusteringinternals}. Raft wurde gezielt verständlich entworfen und teilt das Konsensproblem in drei Teile auf: \emph{Leader Election}, \emph{Log Replication} und \emph{Safety}.
 
@@ -141,7 +267,7 @@ Abbildung~\ref{fig:raft-replication} zeigt diesen Ablauf für ein Cluster mit dr
 		\draw[msg, chapterBlue, dashed] (4.0,-5.5) -- (12.2,-5.8);
 	\end{tikzpicture}%
 	}
-	\caption{Zweistufiger Ablauf einer Schreibtransaktion im Raft-Konsens bei drei Primary-Servern ($Q=2$). Eigene Darstellung in Anlehnung an \cite{ongaro2014raft,neo4j2026clusteringinternals}.}
+	\caption{Zweistufiger Ablauf einer Schreibtransaktion im Raft-Konsens bei drei Primary-Servern ($Q=2$). Eigene Darstellung in Anlehnung an \parencite{ongaro2014raft,neo4j2026clusteringinternals}.}
 	\label{fig:raft-replication}
 \end{figure}
 
@@ -156,6 +282,10 @@ Das \textbf{\ac{CAP}-Theorem} beschreibt eine grundlegende Grenze verteilter Dat
 	\item \textbf{Partition Tolerance (P):} Das System arbeitet weiter, auch wenn das Netzwerk zwischen Gruppen von Servern beliebig viele Nachrichten verzögert oder verliert.
 \end{itemize}
 Partitionen lassen sich in realen Netzwerken nie ganz ausschließen. Tritt eine Partition auf, muss sich ein System deshalb entscheiden: Als \textbf{\ac{CP}}-System bevorzugt es Konsistenz, und abgeschnittene Knoten lehnen Schreibvorgänge ab. Als \textbf{AP}-System bevorzugt es Verfügbarkeit, beide Seiten schreiben weiter und die Abweichungen werden später aufgelöst \cite{brewer2012cap}. Daniel Abadi erweiterte dieses Modell 2012 zum \textbf{\ac{PACELC}-Theorem}: \emph{If there is a Partition (P), trade off Availability (A) and Consistency (C); Else (E), trade off Latency (L) and Consistency (C)} \cite{abadi2012consistency}. \ac{PACELC} berücksichtigt also zusätzlich, dass sich Konsistenz und Antwortzeit auch im normalen Betrieb gegenseitig beeinflussen, weil auf die Replikation gewartet werden muss.
+
+Warum ein Raft-Cluster im Sinne von \ac{CAP} zu den \ac{CP}-Systemen gehört, erklärt Kleppmann über den Zusammenhang zwischen Konsens und Konsistenz \cite{kleppmann2017ddia}. Raft zählt neben Paxos, Zab und Viewstamped Replication zu den bekanntesten fehlertoleranten Konsensalgorithmen. Alle diese Verfahren sorgen dafür, dass sich die Knoten auf eine gemeinsame Reihenfolge der Schreibvorgänge einigen. Auf dieser Reihenfolge lassen sich linearisierbare Operationen aufbauen, also genau die Form von Konsistenz, die das \emph{C} im \ac{CAP}-Theorem meint. Der Preis dafür ist die Abhängigkeit von einer Mehrheit: Konsensverfahren brauchen immer eine strikte Mehrheit der Knoten, um Entscheidungen zu treffen. Trennt eine Netzwerkpartition einige Knoten vom Rest, kann nur die Seite mit der Mehrheit weiterarbeiten. Die Minderheit ist blockiert und kann keine neuen Schreibvorgänge bestätigen \cite{kleppmann2017ddia}. Ein Konsenssystem verzichtet bei einer Partition also auf Verfügbarkeit, um die Konsistenz zu erhalten.
+
+Kleppmann beschreibt außerdem, warum dabei keine zwei Leader gleichzeitig Schreibvorgänge bestätigen können. Konsensverfahren garantieren einen eindeutigen Leader nur innerhalb einer Epoche, in Raft also innerhalb eines Terms. Bevor ein Leader eine Entscheidung trifft, muss er sie von einem Quorum bestätigen lassen. Weil sich das Quorum seiner Wahl und das Quorum der Bestätigung immer in mindestens einem Knoten überschneiden, bemerkt ein veralteter Leader spätestens dabei, dass es bereits einen neueren Term gibt \cite{kleppmann2017ddia}. Das entspricht dem Verhalten, das Abschnitt~\ref{sec:raft} für Raft beschrieben hat. Linearisierbarkeit kostet nach Kleppmann aber nicht nur bei Partitionen etwas. Auch im fehlerfreien Betrieb muss jede Schreiboperation auf die Antworten anderer Knoten warten, sodass ihre Antwortzeit von der Netzwerklatenz abhängt. Viele verteilte Datenbanken verzichten deshalb vor allem aus Leistungsgründen auf Linearisierbarkeit und weniger wegen der Fehlertoleranz \cite{kleppmann2017ddia}. Genau diesen Zielkonflikt im Normalbetrieb erfasst die \emph{Else}-Seite von \ac{PACELC}. Kleppmann hält das \ac{CAP}-Theorem für den praktischen Systementwurf insgesamt für wenig hilfreich, weil es nur ein Konsistenzmodell (Linearisierbarkeit) und nur eine Fehlerart (Netzwerkpartitionen) betrachtet. Die folgende Einordnung von Neo4j verwendet \ac{CAP} deshalb zusammen mit \ac{PACELC}.
 
 Wie sich Neo4j einordnen lässt, hängt vom Betriebsmodus ab. Abbildung~\ref{fig:cap-neo4j} fasst die drei Fälle zusammen:
 
@@ -185,6 +315,6 @@ Wie sich Neo4j einordnen lässt, hängt vom Betriebsmodus ab. Abbildung~\ref{fig
 		\node[cp, anchor=north west] (cluster) at (5.4, 1.15) {\textbf{Cluster (Enterprise / Aura)}\\Primaries schreiben über Raft-Quorum $\Rightarrow$ Minderheit lehnt Writes bei Partition ab (\textbf{CP}).\\Secondaries replizieren asynchron; \textbf{Bookmarks} sichern kausale Sitzungskonsistenz beim Lesen.};
 	\end{tikzpicture}%
 	}
-	\caption{Einordnung von Neo4j im CAP-Dreieck in Abhängigkeit vom Betriebsmodell. Eigene Darstellung in Anlehnung an \cite{brewer2012cap,neo4j2026clusteringinternals}.}
+	\caption{Einordnung von Neo4j im CAP-Dreieck in Abhängigkeit vom Betriebsmodell. Eigene Darstellung in Anlehnung an \parencite{brewer2012cap,neo4j2026clusteringinternals}.}
 	\label{fig:cap-neo4j}
 \end{figure}

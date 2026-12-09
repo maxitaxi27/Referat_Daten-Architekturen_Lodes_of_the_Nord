@@ -46,9 +46,6 @@
     %% Anmerkung zum Genus des Substantivs
     \input{resources/genus}
 
-    %% Anmerkung zur Nutzung von Künstlicher Intelligenz
-    \input{resources/aiAcknowledgement}
-
     %% Abstract
     \input{resources/abstract}
 
@@ -70,8 +67,12 @@
     %% Inhalt
     \input{content/chapters}
 
+    %% Anmerkung zur Nutzung von Künstlicher Intelligenz
+    \input{resources/aiAcknowledgement}
+
     %% Literaturverzeichnis
-    \printbibliography[title=Literaturverzeichnis]
+    \defbibnote{zitierhinweis}{Zitiert wird nach IEEE (numerisches System) gemäß den DHBW-Leitlinien \parencite[S.~13--14]{dhbw2025leitlinien}.}
+    \printbibliography[title=Literaturverzeichnis, prenote=zitierhinweis]
     \clearpage
 
     %% Abbildungsverzeichnis

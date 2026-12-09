@@ -2,16 +2,16 @@
 
 \chapter{Empirischer Leistungsvergleich: Neo4j vs.\ PostgreSQL}
 
-Um die Stärken und Schwächen einer nativen Graphdatenbank gegenüber einem etablierten relationalen \ac{DBMS} messbar zu machen, wurde ein automatisierter Benchmark gegen PostgreSQL~16 entwickelt (\texttt{benchmarks/\allowbreak run\_benchmark.py}). Er wurde auf den Datensätzen~M und~L vollständig ausgeführt.
+Um die Stärken und Schwächen einer nativen Graphdatenbank gegenüber einem etablierten relationalen \ac{DBMS} messbar zu machen, wurde ein automatisierter Benchmark gegen PostgreSQL~16 entwickelt \cite{stoetter2026lodes}. Er wurde am 02.11.2026 auf den Datensätzen~M und~L vollständig ausgeführt. Messumgebung, gemessene Abfragen und die Kennwerte der Einzelmessungen dokumentiert Anhang~\ref{apx:benchmark}. Zusammen mit der Implementierung aus Kapitel~5 beantworten die Messungen die dritte Forschungsfrage (FF3).
 
 \section{Versuchsaufbau, Messmethodik und Fairnesskriterien}
 
 Damit beide Systeme fair verglichen werden können, wurde der Benchmark wie folgt aufgebaut:
 \begin{itemize}
-	\item \textbf{Identische Datengrundlage und Indizierung:} Beide Datenbanken importieren dieselben deterministisch erzeugten \ac{CSV}-Dateien (Seed~42; Größe~M mit 298.545~Zeilen, Größe~L mit 2.908.185~Zeilen). PostgreSQL nutzt das normalisierte Schema mit 18 Tabellen (\texttt{postgres\_\allowbreak schema.sql}) mit Primärschlüsseln und zusätzlichen B-Baum-Indizes auf den wichtigsten Fremdschlüssel- und Filterspalten (\texttt{orders.\allowbreak customer\_\allowbreak id}, \texttt{orders.\allowbreak order\_\allowbreak date}, \texttt{order\_\allowbreak items.\allowbreak product\_\allowbreak id}, \texttt{referrals.\allowbreak referred\_\allowbreak id}, \texttt{products.\allowbreak category\_\allowbreak id}). Neo4j nutzt entsprechend seine zehn Uniqueness-Constraints und die zusätzlichen Range-, Point- und Text-Indizes.
-	\item \textbf{Isolierte Ausführungsumgebung:} Beide Systeme laufen in eigenen Benchmark-Containern (\texttt{docker-\allowbreak compose.\allowbreak benchmark.\allowbreak yml}) mit getrennten Datenverzeichnissen für~M und~L. Alte Dateien können die Größenmessung eines Laufs so nicht verfälschen. Das Benchmark-Skript kopiert die \ac{CSV}-Dateien vor der Zeitmessung des Neo4j-Imports in das Container-Volume, damit Kopier- und Startzeiten nicht in die Importdauer eingehen. Beide Systeme berechnen \texttt{Order.total} im Rahmen ihres Imports.
+	\item \textbf{Identische Datengrundlage und Indizierung:} Beide Datenbanken importieren dieselben deterministisch erzeugten \ac{CSV}-Dateien (Seed~42; Größe~M mit 298.545~Zeilen, Größe~L mit 2.908.185~Zeilen). PostgreSQL nutzt das normalisierte Schema mit 18 Tabellen (\texttt{postgres\_\allowbreak schema.sql}) mit Primärschlüsseln und zusätzlichen B-Baum-Indizes auf den wichtigsten Fremdschlüssel- und Filterspalten, etwa \texttt{referrals.\allowbreak referred\_\allowbreak id}. Neo4j nutzt entsprechend seine zehn Uniqueness-Constraints und die zusätzlichen Range-, Point- und Text-Indizes.
+	\item \textbf{Isolierte Ausführungsumgebung:} Beide Systeme laufen in eigenen Benchmark-Containern (\texttt{docker-\allowbreak compose.\allowbreak benchmark.\allowbreak yml}) mit getrennten Datenverzeichnissen für~M und~L, damit alte Dateien die Größenmessung nicht verfälschen. Die \ac{CSV}-Dateien werden vor der Zeitmessung in das Container-Volume kopiert, sodass Kopier- und Startzeiten nicht in die Importdauer eingehen.
 	\item \textbf{Aufwärmphase, Alternierung und Ergebnisprüfung:} Jede Abfrage wird über die offiziellen Python-Treiber (\texttt{neo4j} über Bolt, \texttt{psycopg} für PostgreSQL) zuerst dreimal ausgeführt, um Caches und Ausführungspläne aufzuwärmen. Danach folgen zehn gewertete Messläufe, bei denen sich die Systeme abwechseln. Nach jeder Ausführung vergleicht das Skript die normalisierten Ergebnismengen und bricht bei der kleinsten Abweichung ab.
-	\item \textbf{Kennzahlen:} Ausgewertet werden der Median, der unempfindlich gegen einzelne Ausreißer ist, und zusätzlich das 95.-Perzentil (\emph{Nearest-Rank-p95}). Bei $n = 10$ Messwerten entspricht Nearest-Rank-p95 rechnerisch dem Maximalwert und zeigt daher vor allem die obere Grenze der beobachteten Streuung.
+	\item \textbf{Kennzahlen:} Ausgewertet werden der Median, der unempfindlich gegen einzelne Ausreißer ist, und zusätzlich das 95.-Perzentil (\emph{Nearest-Rank-p95}).
 \end{itemize}
 
 Verglichen wurden drei Arten von Abfragen: (1) die Werbenetz-Traversierung in Tiefe~1 bis~5, (2) Produktempfehlungen per Collaborative Filtering (Top~5) und (3) eine tabellarische Umsatzauswertung je Kategorie und Monat. Dazu kommen die Importdauer, die Datenbankgröße (Dateigröße von \texttt{databases/neo4j} bzw.\ \texttt{pg\_database\_size()}, jeweils ohne Transaktionslogs/\ac{WAL}) und die Komplexität der Abfragen.
@@ -22,7 +22,7 @@ Tabelle~\ref{tab:benchmark-results} fasst für beide Datensätze die Median- und
 
 \begin{table}[!htb]
 	\centering
-	\caption{Gesamtergebnisse des Leistungsvergleichs zwischen Neo4j und PostgreSQL auf den Datensätzen M (298.545 Zeilen) und L (2.908.185 Zeilen).}
+	\caption{Gesamtergebnisse des Leistungsvergleichs zwischen Neo4j und PostgreSQL auf den Datensätzen M (298.545 Zeilen) und L (2.908.185 Zeilen). Eigene Messung \parencite{stoetter2026lodes}, Einzelwerte in Anhang~\ref{apx:benchmark}.}
 	\label{tab:benchmark-results}
 	\resizebox{\textwidth}{!}{%
 	\begin{tabular}{@{}lrrrrl@{}}
@@ -39,7 +39,7 @@ Tabelle~\ref{tab:benchmark-results} fasst für beide Datensätze die Median- und
 		Kategorie-/Monatsumsatz (ms) & 355,947 (p95: 474,411) & 752,312 (p95: 991,698) & 4.818,733 (p95: 5.544,052) & 6.174,808 (p95: 6.713,261) & M: Neo4j 2,1$\times$ $\mid$ L: Neo4j 1,3$\times$ \\
 		\midrule
 		Datenimport (s) & 52,261 & 9,462 & 340,208 & 117,564 & M: PG 5,5$\times$ $\mid$ L: PG 2,9$\times$ \\
-		Datenbankgröße (MiB) & 49,76 & 40,65 & 257,34 & 302,84 & M: Neo4j +22,4\,\% $\mid$ L: Neo4j $-$15,0\,\% \\
+		Datenbankgröße (MiB) & 49,76 & 40,65 & 257,34 & 302,83 & M: Neo4j +22,4\,\% $\mid$ L: Neo4j $-$15,0\,\% \\
 		\bottomrule
 	\end{tabular}%
 	}
@@ -50,13 +50,13 @@ Die Komplexitätsmetriken (\texttt{complexity.csv}) zeigen außerdem, dass die A
 \begin{figure}[!htb]
 	\centering
 	\includegraphics[width=0.8\linewidth]{benchmark_M}
-	\caption{Benchmark-Ergebnisse für Neo4j vs.\ PostgreSQL auf Datensatz M (298.545 importierte Zeilen, Median aus je 10 Läufen nach 3 Warm-ups).}
+	\caption{Benchmark-Ergebnisse für Neo4j vs.\ PostgreSQL auf Datensatz M (298.545 importierte Zeilen). Abfragen: Median aus je 10 Läufen nach 3 Warm-ups; Import: ein Lauf. Eigene Messung \parencite{stoetter2026lodes}, Einzelwerte in Anhang~\ref{apx:benchmark}.}
 	\label{fig:benchmark-m}
 \end{figure}
 
 \section{Architektonische Begründung und Methodenkritik}
 
-Die Messwerte zeigen nicht, dass eines der Systeme grundsätzlich besser ist. Welches System schneller ist, hängt von der Datenmenge, der Traversierungstiefe und der Art der Operation ab. Die folgenden Abschnitte erklären diese Unterschiede technisch.
+Welches System schneller ist, hängt von der Datenmenge, der Traversierungstiefe und der Art der Operation ab. Die folgenden Abschnitte erklären diese Unterschiede technisch.
 
 \subsection{Skalierung der Pfadtraversierung (Datensatz M versus L)}
 
@@ -65,7 +65,7 @@ Auf dem mittleren Datensatz~M ist PostgreSQL bei allen Tiefen deutlich schneller
 \begin{figure}[!htb]
 	\centering
 	\includegraphics[width=0.8\linewidth]{benchmark_L}
-	\caption{Benchmark-Ergebnisse für Neo4j vs.\ PostgreSQL auf Datensatz L (2.908.185 importierte Zeilen, Median aus je 10 Läufen nach 3 Warm-ups).}
+	\caption{Benchmark-Ergebnisse für Neo4j vs.\ PostgreSQL auf Datensatz L (2.908.185 importierte Zeilen). Abfragen: Median aus je 10 Läufen nach 3 Warm-ups; Import: ein Lauf. Eigene Messung \parencite{stoetter2026lodes}, Einzelwerte in Anhang~\ref{apx:benchmark}.}
 	\label{fig:benchmark-l}
 \end{figure}
 
@@ -75,14 +75,14 @@ Auf dem zehnmal größeren Datensatz~L kehrt sich das Bild um, wie es nach der T
 
 Bei den Produktempfehlungen (\emph{Collaborative Filtering} über sechs Beziehungen: vom Kunden über Bestellung, Produkt, Bestellung und Kunde zu weiteren Produkten) wächst der Vorsprung von Neo4j von Faktor~1,7 in~M (196,661\,ms vs.\ 331,751\,ms) auf Faktor~3,7 in~L (3,506\,s vs.\ 13,004\,s). Die \ac{SQL}-Abfrage verknüpft fünfmal große Tabellen (\texttt{orders} und \texttt{order\_items}), bildet mehrfach \texttt{DISTINCT}-Zwischenmengen und prüft am Ende einen \texttt{NOT EXISTS}-Anti-Join. Bei mehr Bestellungen (500.000 in~L) werden diese Zwischenmengen sehr groß. Neo4j folgt dagegen den Adjazenzlisten und betrachtet nur die Produkte, die tatsächlich gekauft wurden.
 
-Auf den ersten Blick überraschend ist das Ergebnis bei der monatlichen Umsatzauswertung je Kategorie. Fachlich ist das eine typisch relationale \texttt{GROUP BY}-Auswertung (M: 899~Ergebniszeilen, L: 910~Zeilen). Trotzdem liegt Neo4j in~M um Faktor~2,1 (355,947\,ms vs.\ 752,312\,ms) und in~L um Faktor~1,3 (4,819\,s vs.\ 6,175\,s) vorn. Dafür gibt es zwei Gründe. Erstens braucht die \ac{SQL}-Variante drei Joins über vier Tabellen (\texttt{orders}, \texttt{order\_items}, \texttt{products}, \texttt{categories}). Neo4j gelangt dagegen von jeder \texttt{CONTAINS}-Kante über physische Zeiger direkt zur \texttt{Order} und über das \texttt{Product} zur \texttt{Category}. Zweitens passt der gesamte Store von Datensatz~L (257,34\,MiB) vollständig in den Page Cache von 1\,GB, es gibt also keine Engpässe beim Datenträger. Auffällig ist aber, dass der Vorsprung bei mehr Daten von Faktor~2,1 auf~1,3 schrumpft. Mit Cache-Fehlzugriffen lässt sich das nicht erklären, weil beide Datensätze vollständig im Page Cache lagen. Wahrscheinlicher ist, dass beide Systeme für die Auswertung ohnehin alle Bestellpositionen lesen müssen und PostgreSQL große Tabellen mit sequenziellen Scans und Hash-Joins effizient verarbeitet. Sein relativer Nachteil wird dann mit wachsender Datenmenge kleiner. Wie sich das Verhältnis verhält, wenn die Daten größer als der Page Cache sind, wurde nicht untersucht.
+Auf den ersten Blick überraschend ist das Ergebnis bei der monatlichen Umsatzauswertung je Kategorie. Fachlich ist das eine typisch relationale \texttt{GROUP BY}-Auswertung (M: 899~Ergebniszeilen, L: 910~Zeilen). Trotzdem liegt Neo4j in~M um Faktor~2,1 (355,947\,ms vs.\ 752,312\,ms) und in~L um Faktor~1,3 (4,819\,s vs.\ 6,175\,s) vorn. Dafür gibt es zwei Gründe. Erstens braucht die \ac{SQL}-Variante drei Joins über vier Tabellen (\texttt{orders}, \texttt{order\_items}, \texttt{products}, \texttt{categories}). Neo4j gelangt dagegen von jeder \texttt{CONTAINS}-Kante über physische Zeiger direkt zur \texttt{Order} und über das \texttt{Product} zur \texttt{Category}. Zweitens passt der gesamte Store von Datensatz~L (257,34\,MiB) vollständig in den Page Cache von 1\,GB, es gibt also keine Engpässe beim Datenträger. Auffällig ist aber, dass der Vorsprung bei mehr Daten von Faktor~2,1 auf~1,3 schrumpft. Da beide Datensätze vollständig im Page Cache lagen, ist wahrscheinlich, dass beide Systeme für die Auswertung ohnehin alle Bestellpositionen lesen müssen und PostgreSQL große Tabellen mit sequenziellen Scans und Hash-Joins effizient verarbeitet. Sein relativer Nachteil wird dann mit wachsender Datenmenge kleiner. Wie sich das Verhältnis verhält, wenn die Daten größer als der Page Cache sind, wurde nicht untersucht.
 
 \subsection{Schreibdurchsatz beim Import und Speicherbedarf}
 
 Beim Datenimport ist Neo4j deutlich langsamer (M: 52,261\,s vs.\ 9,462\,s, Faktor~5,5; L: 340,208\,s vs.\ 117,564\,s, Faktor~2,9). PostgreSQL schreibt mit \texttt{COPY} die Tupel der Reihe nach und mit wenig Prüfaufwand in einer einzigen Transaktion in Heap-Seiten und aktualisiert die B-Bäume in nativem C-Code. Der Online-Import in Neo4j mit \texttt{LOAD CSV} und \texttt{MERGE} braucht dagegen pro Kante zwei Indexsuchen für die Endknoten. Außerdem muss er die doppelt verketteten Beziehungslisten an bestehenden Knotenrecords erweitern, was wahlfreie Schreibzugriffe verursacht, und jede Batchtransaktion mit 10.000 Zeilen im \ac{WAL} protokollieren. Für eine einmalige Erstbeladung mit mehreren Millionen Elementen bietet Neo4j alternativ das Offline-Werkzeug \texttt{neo4j-admin \allowbreak database import} an. Es schreibt die Store-Dateien direkt, ohne die Transaktionsschicht, setzt aber eine gestoppte Datenbank voraus \cite{neo4j2026import}.
 
-Beim Speicherbedarf kehrt sich das Verhältnis zwischen~M und~L um. Auf Datensatz~M braucht Neo4j 22,4\,\% mehr Platz (49,76\,MiB gegenüber 40,65\,MiB bei PostgreSQL), weil vorab angelegte Store-, Metadaten-, Count-Store- und Indexdateien einen höheren Grundbedarf haben. Auf Datensatz~L belegt Neo4j dagegen 15,0\,\% weniger Speicher (257,34\,MiB gegenüber 302,84\,MiB). Ein möglicher Grund ist, dass acht Tabellen im Graphmodell zu Beziehungen werden (\texttt{order\_items}, \texttt{product\_\allowbreak suppliers}, \texttt{warehouse\_stock}, \texttt{roads}, \texttt{customer\_\allowbreak devices}, \texttt{customer\_\allowbreak payments}, \texttt{referrals}, \texttt{ratings}; vgl.\ Anhang~\ref{apx:schema}). Damit entfallen ihre Fremdschlüsselspalten, Tupel-Header und eigenen B-Baum-Primärindizes. Neo4j speichert diese Beziehungen kompakt als Beziehungsrecords mit festem Format.
+Beim Speicherbedarf kehrt sich das Verhältnis zwischen~M und~L um. Auf Datensatz~M braucht Neo4j 22,4\,\% mehr Platz (49,76\,MiB gegenüber 40,65\,MiB bei PostgreSQL), weil vorab angelegte Store-, Metadaten-, Count-Store- und Indexdateien einen höheren Grundbedarf haben. Auf Datensatz~L belegt Neo4j dagegen 15,0\,\% weniger Speicher (257,34\,MiB gegenüber 302,83\,MiB). Ein möglicher Grund ist, dass acht Tabellen im Graphmodell zu Beziehungen werden, etwa \texttt{order\_items} und \texttt{referrals} (vgl.\ Anhang~\ref{apx:schema}). Damit entfallen ihre Fremdschlüsselspalten, Tupel-Header und eigenen B-Baum-Primärindizes. Neo4j speichert diese Beziehungen kompakt als Beziehungsrecords mit festem Format.
 
 \subsection{Methodenkritik und Grenzen der Aussagekraft}
 
-Bei der Bewertung der Ergebnisse sind fünf Einschränkungen zu beachten. (1) Je Datensatzgröße wurde nur ein vollständiger Import- und Benchmark-Lauf mit dem festen Seed~42 ausgewertet. Wiederholte Läufe können leicht abweichen. (2) Die Messwerte beruhen auf synthetischen Daten und drei ausgewählten Abfragetypen in lokalen Docker-Containern auf einem einzelnen Rechner. (3) Wegen des 1\,GB großen Page Cache lagen alle Daten von~M und~L während der Messungen im Arbeitsspeicher. Fälle mit Daten größer als der Arbeitsspeicher (Out-of-Core) und häufigen Datenträgerzugriffen wurden nicht untersucht. (4) Nearest-Rank-p95 entspricht bei zehn Messwerten dem Maximalwert und ist keine Schätzung der Tail-Latenz im Produktivbetrieb. (5) Der Speichervergleich misst nur die Datenbankdateien ohne aktive Transaktionslogs. Die Ergebnisse geben daher klare Hinweise für das untersuchte Szenario, ersetzen aber keinen Lasttest mit der konkreten Anwendung im Zielsystem.
+Bei der Bewertung der Ergebnisse sind fünf Einschränkungen zu beachten. (1) Je Datensatzgröße wurde nur ein vollständiger Import- und Benchmark-Lauf mit dem festen Seed~42 ausgewertet. Wiederholte Läufe können leicht abweichen. (2) Die Messwerte beruhen auf synthetischen Daten und drei ausgewählten Abfragetypen in lokalen Docker-Containern auf einem einzelnen Rechner. (3) Wegen des 1\,GB großen Page Cache lagen alle Daten von~M und~L während der Messungen im Arbeitsspeicher. Fälle mit Daten größer als der Arbeitsspeicher (Out-of-Core) und häufigen Datenträgerzugriffen wurden nicht untersucht. (4) Nearest-Rank-p95 entspricht bei zehn Messwerten rechnerisch dem Maximalwert und ist keine Schätzung der Tail-Latenz im Produktivbetrieb. (5) Der Speichervergleich misst nur die Datenbankdateien ohne aktive Transaktionslogs. Die Ergebnisse geben daher klare Hinweise für das untersuchte Szenario, ersetzen aber keinen Lasttest mit der konkreten Anwendung im Zielsystem.

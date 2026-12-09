@@ -2,6 +2,8 @@
 
 \chapter{Systemarchitektur, Datenhaltung und Datenbankmanagement}
 
+Dieses Kapitel betrachtet Neo4j als einzelne Instanz und beantwortet die erste Forschungsfrage (FF1). Es folgt dem Weg einer Anfrage vom Client bis zum Datenträger und beschreibt die Aufgaben, die das \ac{DBMS} dabei übernimmt.
+
 \section{Architektonischer Aufbau}
 
 Neo4j besteht aus einer Cypher-Abfrageverarbeitung, einer nativen Graphspeicherung, einer Transaktionsschicht und modularen Erweiterungen. Clientanwendungen wie der Neo4j Browser, das Kommandozeilenwerkzeug \texttt{cypher-shell} oder ein Anwendungstreiber sprechen mit dem Server über das binäre Bolt-Protokoll (Standardport~7687) oder über \ac{HTTP} (Port~7474) \cite{neo4j2026overview}. Eine gesendete Cypher-Anfrage wird zuerst syntaktisch zerlegt und geprüft. Danach wählt der kostenbasierte Planner anhand von Indizes, Constraints und gespeicherten Graphstatistiken einen logischen Ausführungsplan. Die Runtime übersetzt diesen Plan in physische Operatoren und führt ihn auf der Speicherschicht aus \cite{neo4j2026queryplans}. Durch diese Trennung kann die physische Ausführung optimiert werden, ohne dass sich die deklarative Anfrage ändern muss.
@@ -30,7 +32,7 @@ Abbildung~\ref{fig:query-processing} fasst den Weg einer Anfrage von der Clienta
 			\draw[flow, bend left=28] (storage.south) to (client.south);
 		\end{tikzpicture}%
 	}
-	\caption{Vereinfachte Verarbeitung einer Cypher-Anfrage. Eigene Darstellung in Anlehnung an \cite{neo4j2026queryplans}.}
+	\caption{Vereinfachte Verarbeitung einer Cypher-Anfrage. Eigene Darstellung in Anlehnung an \parencite{neo4j2026queryplans}.}
 	\label{fig:query-processing}
 \end{figure}
 
@@ -62,11 +64,11 @@ Abbildung~\ref{fig:record-storage} abstrahiert die direkten Verweise der klassis
 		\draw[pointer, dashed] (node-b.south) -- (properties.east);
 	\end{tikzpicture}%
 	}
-	\caption{Vereinfachte record-basierte Datenorganisation mit direkten Verweisen. Eigene Darstellung in Anlehnung an \cite{besta2023demystifying,neo4j2026storeformats}.}
+	\caption{Vereinfachte record-basierte Datenorganisation mit direkten Verweisen. Eigene Darstellung in Anlehnung an \parencite{besta2023demystifying,neo4j2026storeformats}.}
 	\label{fig:record-storage}
 \end{figure}
 
-Wie die Daten genau angeordnet sind, hängt von Edition und Store-Format ab. Die Record-Formate, etwa das \texttt{aligned}-Format der Community Edition, speichern Graphdaten in verketteten Strukturen mit festen Datensatzgrößen. Das Block-Format der Enterprise Edition legt Knoten-, Beziehungs- und Eigenschaftsdaten, die oft zusammen gebraucht werden, dagegen in kompakten Blöcken nah beieinander ab. Das verbessert die Lokalität im CPU-Cache. Kleine Werte stehen direkt im Block, wachsende Entitäten und große Werte werden in dynamische Bereiche ausgelagert. Für Knoten mit sehr vielen Beziehungen (\emph{Dense Nodes}) gruppieren die Record-Formate die Beziehungen zusätzlich über sogenannte \emph{Relationship Groups} nach Typ und Richtung, sodass eine Traversierung nur die Beziehungen des gesuchten Typs durchlaufen muss \cite{neo4j2026storeformats}. Die in der Forschung beschriebene Record-Architektur erklärt also das Grundprinzip der direkten Adjazenz. Neuere Store-Formate verbessern zusätzlich die physische Lokalität.
+Wie die Daten genau angeordnet sind, hängt von Edition und Store-Format ab. Die Record-Formate, etwa das \texttt{aligned}-Format der Community Edition, speichern Graphdaten in verketteten Strukturen mit festen Datensatzgrößen. Das Block-Format der Enterprise Edition legt Knoten-, Beziehungs- und Eigenschaftsdaten, die oft zusammen gebraucht werden, dagegen in kompakten Blöcken nah beieinander ab. Das verbessert die Lokalität im CPU-Cache. Kleine Werte stehen direkt im Block, wachsende Entitäten und große Werte werden in dynamische Bereiche ausgelagert. Für Knoten mit sehr vielen Beziehungen (\emph{Dense Nodes}) gruppieren die Record-Formate die Beziehungen zusätzlich über sogenannte \emph{Relationship Groups} nach Typ und Richtung, sodass eine Traversierung nur die Beziehungen des gesuchten Typs durchlaufen muss \cite{neo4j2026storeformats}.
 
 \section{Persistenz und Wiederherstellung}
 
@@ -98,7 +100,7 @@ Abbildung~\ref{fig:transaction-recovery} stellt den Zusammenhang zwischen Commit
 		\draw[recovery] (log.south) -- node[right, fill=white, inner sep=1pt, font=\scriptsize] {Recovery} (store.north);
 	\end{tikzpicture}%
 	}
-	\caption{Transaktionsprotokoll, Checkpoint und Wiederherstellung. Eigene Darstellung in Anlehnung an \cite{neo4j2026internals,neo4j2026checkpointing}.}
+	\caption{Transaktionsprotokoll, Checkpoint und Wiederherstellung. Eigene Darstellung in Anlehnung an \parencite{neo4j2026internals,neo4j2026checkpointing}.}
 	\label{fig:transaction-recovery}
 \end{figure}
 
@@ -127,13 +129,11 @@ Abbildung~\ref{fig:memory-architecture} grenzt die Speicherbereiche des Servers 
 		\draw[flow] (cache.south) to[bend left=18] node[right, font=\scriptsize, align=left] {Seiten laden\\und schreiben} (disk.east);
 	\end{tikzpicture}%
 	}
-	\caption{Speicherbereiche und persistente Datenhaltung von Neo4j. Eigene Darstellung in Anlehnung an \cite{neo4j2026memory}.}
+	\caption{Speicherbereiche und persistente Datenhaltung von Neo4j. Eigene Darstellung in Anlehnung an \parencite{neo4j2026memory}.}
 	\label{fig:memory-architecture}
 \end{figure}
 
-Neben dem Page Cache nutzt Neo4j den Heap der \ac{JVM} für Java-Objekte und für Teile der Anfrage- und Transaktionsverarbeitung. Während einer Transaktion liegen dort noch nicht bestätigte Änderungen, Zwischenergebnisse und Resultate. Daneben gibt es native Bereiche außerhalb des Heaps (Off-Heap), die nicht von der automatischen Speicherbereinigung (\emph{Garbage Collection}) der \ac{JVM} verwaltet werden. Große Pfadsuchen, Sortierungen, Hash-Tabellen oder die In-Memory-Projektionen der \ac{GDS}-Bibliothek können viel Speicher belegen. Deshalb lassen sich Obergrenzen für den Speicher pro Transaktion und für alle gleichzeitig laufenden Transaktionen zusammen einstellen. So kann eine einzelne Anfrage nicht den gesamten Speicher des Servers aufbrauchen \cite{neo4j2026memory}.
-
-Passt der aktive Datenbestand mit den benötigten Indizes in den Page Cache, beantwortet Neo4j nach dem Aufwärmen die meisten Lesezugriffe direkt aus dem \ac{RAM}. Die Daten bleiben trotzdem persistent, weil der Cache nur Kopien der Store-Seiten enthält. Neo4j ist also weder eine reine Disk- noch eine reine In-Memory-Datenbank, sondern nutzt den Datenträger für die Dauerhaftigkeit und den Arbeitsspeicher für die Geschwindigkeit.
+Neben dem Page Cache nutzt Neo4j den Heap der \ac{JVM} für Java-Objekte und für Teile der Anfrage- und Transaktionsverarbeitung. Während einer Transaktion liegen dort noch nicht bestätigte Änderungen, Zwischenergebnisse und Resultate. Daneben gibt es native Bereiche außerhalb des Heaps (Off-Heap), die nicht von der automatischen Speicherbereinigung (\emph{Garbage Collection}) der \ac{JVM} verwaltet werden. Große Pfadsuchen, Sortierungen, Hash-Tabellen oder die In-Memory-Projektionen der \ac{GDS}-Bibliothek können viel Speicher belegen. Deshalb lassen sich Obergrenzen für den Speicher pro Transaktion und für alle gleichzeitig laufenden Transaktionen zusammen einstellen. So kann eine einzelne Anfrage nicht den gesamten Speicher des Servers aufbrauchen \cite{neo4j2026memory}. Neo4j nutzt also den Datenträger für die Dauerhaftigkeit und den Arbeitsspeicher für die Geschwindigkeit.
 
 \section{Aufgaben des Datenbankmanagementsystems und Transaktionssteuerung}
 

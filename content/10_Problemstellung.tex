@@ -8,12 +8,20 @@ Dieser Unterschied wird vor allem dann wichtig, wenn Abfragen Pfade variabler L�
 
 \section{Problemstellung}
 
-Beziehungsreiche Daten lassen sich grundsätzlich auch relational in normalisierten Tabellen speichern. Mit wachsender Pfadtiefe braucht man aber immer mehr Verbundoperationen (\texttt{JOIN}). Die Abfragen werden unübersichtlich und bilden die fachliche Netzstruktur nur noch indirekt ab. Für den produktiven Einsatz reichen schnelle lokale Graphdurchläufe außerdem nicht aus. Daraus ergeben sich mehrere Fragen: Welche Verwaltungsfunktionen stellt das \ac{DBMS} Neo4j über die Speicherschicht hinaus bereit? Wie werden verteilte Cluster über Konsensverfahren wie Raft abgesichert, und welche Konsistenzgarantien folgen daraus im Sinne des \ac{CAP}-Theorems? Und unter welchen Bedingungen hat Neo4j im Vergleich mit einem etablierten relationalen System tatsächlich Leistungs- oder Strukturvorteile? Untersucht wird dabei das operative \ac{DBMS} Neo4j. Reine Frameworks zur Graphverarbeitung ohne persistente, transaktionale Datenhaltung werden nicht betrachtet.
+Beziehungsreiche Daten lassen sich grundsätzlich auch relational in normalisierten Tabellen speichern. Mit wachsender Pfadtiefe braucht man aber immer mehr Verbundoperationen (\texttt{JOIN}). Die Abfragen werden unübersichtlich und bilden die fachliche Netzstruktur nur noch indirekt ab. Für den produktiven Einsatz reichen schnelle lokale Graphdurchläufe außerdem nicht aus. Ein \ac{DBMS} muss auch Transaktionen, Integrität und Zugriffe verwalten und im verteilten Betrieb mehrere Server koordinieren. Daraus ergeben sich drei Forschungsfragen (FF):
+
+\begin{enumerate}[label=\textbf{FF\arabic*:}, leftmargin=*]
+	\item Welche Verwaltungsfunktionen stellt das \ac{DBMS} Neo4j über die Speicherschicht hinaus bereit?
+	\item Wie werden verteilte Neo4j-Cluster verwaltet und über Konsensverfahren wie Raft abgesichert, und welche Konsistenzgarantien folgen daraus im Sinne des \ac{CAP}-Theorems?
+	\item Unter welchen Bedingungen hat Neo4j im Vergleich mit einem etablierten relationalen System tatsächlich Leistungs- oder Strukturvorteile?
+\end{enumerate}
+
+Untersucht wird dabei das operative \ac{DBMS} Neo4j. Reine Frameworks zur Graphverarbeitung ohne persistente, transaktionale Datenhaltung werden nicht betrachtet.
 
 \section{Zielsetzung}
 
-Ziel der Arbeit ist es, Neo4j wissenschaftlich einzuordnen und zu bewerten, für welche Anforderungen eine native Graphdatenbank ein geeigneter Architekturansatz ist. Dazu untersucht die Arbeit das Datenmodell, die Organisation von Datenträger und Arbeitsspeicher, interne Verwaltungsaufgaben des \ac{DBMS} sowie verteilte Cluster mit Raft-Konsens und \ac{CAP}-Einordnung. Anschließend werden an einer Implementierung des E-Commerce-Szenarios \emph{„Lodes of the Nord“} die Transaktionssicherheit, Graphanalysen und die Abfrageleistung im Benchmark gegen PostgreSQL überprüft.
+Ziel der Arbeit ist es, Neo4j wissenschaftlich einzuordnen und zu bewerten, für welche Anforderungen eine native Graphdatenbank ein geeigneter Architekturansatz ist. Die theoretische Analyse wird dazu an einer Implementierung des E-Commerce-Szenarios \emph{„Lodes of the Nord“} und einem Benchmark gegen PostgreSQL überprüft.
 
 \section{Vorgehensweise}
 
-Kapitel~2 stellt die Grundlagen vor: die Entwicklung von Neo4j, das \ac{LPG}-Modell und Cypher. Kapitel~3 untersucht die Abfrageverarbeitung, die Record- und Block-Speicherung sowie die Sperr- und Verwaltungsmechanismen des \ac{DBMS}. Kapitel~4 behandelt verteilte Systeme, Graph-Sharding, Neo4j-Cluster, den Raft-Algorithmus sowie \ac{CAP} und \ac{PACELC}. Kapitel~5 beschreibt die Docker-Implementierung von \emph{„Lodes of the Nord“}, Kapitel~6 den Leistungsvergleich mit PostgreSQL auf den Datensätzen~M und~L. Kapitel~7 bewertet Einsatzgebiete sowie Vor- und Nachteile. Kapitel~8 schließt mit Fazit und Ausblick.
+Kapitel~2 stellt die Grundlagen vor: die Entwicklung von Neo4j, das \ac{LPG}-Modell und Cypher. Kapitel~3 untersucht Abfrageverarbeitung, Speicherung und die Verwaltungsmechanismen des \ac{DBMS} (FF1). Kapitel~4 behandelt Graph-Sharding, Neo4j-Cluster und ihr Management, Raft sowie \ac{CAP} und \ac{PACELC} (FF2). Kapitel~5 beschreibt die Implementierung, Kapitel~6 den Leistungsvergleich mit PostgreSQL (FF3). Kapitel~7 bewertet Einsatzgebiete sowie Vor- und Nachteile, Kapitel~8 beantwortet die Forschungsfragen im Fazit.
