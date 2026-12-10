@@ -4,74 +4,43 @@
 
 \section{Entwicklung von Graphdatenbanken und Neo4j}
 
-Graphdatenbanken gab es schon lange vor den heutigen \ac{NoSQL}-Systemen. Erste Modelle verbreiteten sich in den 1980er- und frühen 1990er-Jahren. Danach traten sie gegenüber räumlichen, semistrukturierten und \ac{XML}-basierten Ansätzen vorübergehend in den Hintergrund. Weil immer mehr stark vernetzte Informationen verwaltet werden mussten, rückten sie später wieder in den Fokus der Datenbankforschung \cite{angles2008survey}.
+Graphdatenbanken entstanden in den 1980er- und frühen 1990er-Jahren, traten jedoch vorübergehend hinter räumliche und \ac{XML}-basierte Modelle zurück, bevor stark vernetzte Datenbestände sie erneut in den Fokus rückten \cite{angles2008survey}. Laut Hersteller begann die Entwicklung von Neo4j im Jahr 2000; nach dem produktiven Start 2003 folgten 2007 die Unternehmensgründung in Schweden unter der GNU General Public License und 2010 Version~1.0 \cite{neo4j2026company}.
 
-Laut Hersteller begannen die Entwickler von Neo4j im Jahr 2000 mit einem ersten Prototyp. Eine erste Version entstand 2002 und lief ab 2003 produktiv. 2007 gründeten sie in Schweden das Unternehmen hinter Neo4j und veröffentlichten den Quellcode unter der GNU General Public License. Version~1.0 folgte 2010 \cite{neo4j2026company}. Diese Angaben stammen allerdings vom Hersteller selbst und nicht aus einer unabhängigen historischen Untersuchung.
-
-In den folgenden Jahren wurde Neo4j schrittweise erweitert. 2011 erhielt das System mit Cypher eine eigene Abfragesprache für Property Graphs \cite{neo4j2026cypher}. Version~3.0 erschien 2016 \cite{neo4j2026company}. Später kam unter anderem die Möglichkeit hinzu, in einer Instanz mehrere unabhängige Datenbanken zu verwalten \cite{neo4j2026dbadmin}. Über das openCypher-Projekt, das Neo4j Ende 2015 ankündigte, wurde die Sprache auch für andere Hersteller geöffnet \cite{francis2018cypher}. Francis et al.\ beschrieben 2018 Cypher~9 und formalisierten den lesenden Teil der Sprache \cite{francis2018cypher}. 2024 erschien mit \ac{ISO}/IEC~39075:2024 (\ac{GQL}) der erste internationale Standard für Property-Graph-Abfragesprachen \cite{iso2024gql}. Nach Angaben von Neo4j übernimmt er für Graphmuster die visuelle Schreibweise im Stil von ASCII-Art, die sich in openCypher bewährt hatte \cite{hare2024gql}. Im praktischen Teil dieser Arbeit wird die Langzeitversion Neo4j~5.26~\ac{LTS} in der kostenlosen Community Edition verwendet. Seit 2025 nutzt der Hersteller außerdem eine kalenderbasierte Versionierung \cite{neo4j2026calver}.
+Ab 2011 führte Neo4j die Abfragesprache Cypher ein \cite{neo4j2026cypher}, 2015 folgte die Öffnung über openCypher, die Francis et al.\ mit Cypher~9 formalisierten \cite{francis2018cypher}. Weitere Meilensteine waren Version~3.0 (2016) \cite{neo4j2026company}, die Unterstützung mehrerer Datenbanken je Instanz \cite{neo4j2026dbadmin} sowie 2024 der internationale Standard \ac{ISO}/IEC~39075:2024 (\ac{GQL}), der die ASCII-Art-Graphmuster von openCypher aufgreift \cite{iso2024gql,hare2024gql}. Diese Arbeit verwendet die Langzeitversion Neo4j~5.26~\ac{LTS} in der Community Edition; seit 2025 nutzt der Hersteller zudem eine kalenderbasierte Versionierung \cite{neo4j2026calver}.
 
 \section{Datenbanktyp und Einordnung}
 
-Neo4j ist eine operative Graphdatenbank und gehört zur Gruppe der \ac{NoSQL}-Datenbanksysteme. Graphdatenbanken modellieren sowohl das Schema als auch die gespeicherten Instanzen als Graph oder als Erweiterung eines Graphen. Sie bearbeiten Daten mit graphorientierten Operationen \cite{angles2008survey}. Dieser Ansatz unterscheidet sich von relationalen Datenbanken, die Entitäten in Tabellen ablegen und Beziehungen durch übereinstimmende Schlüsselwerte ausdrücken.
-
-Neo4j verwendet einen \ac{LPG}. Das System speichert und verarbeitet den Graphen nativ, das logische Graphmodell reicht also bis in die Speicherschicht \cite{neo4j2026overview}. Beziehungen sind damit eigenständige Datenelemente und keine bloße Abstraktion über einem anderen Datenmodell. Davon zu unterscheiden sind Systeme, die das \ac{RDF} verwenden und Aussagen als Subjekt-Prädikat-Objekt-Tripel darstellen \cite{angles2017foundations}. \ac{RDF}-Systeme zielen vor allem auf semantische Interoperabilität und Ontologien. Im \ac{LPG}-Modell kann man Attribute dagegen direkt an Kanten hängen und braucht dafür keine Hilfsknoten oder Reifikation.
-
-Abbildung~\ref{fig:lpg-model} veranschaulicht die Elemente des Modells an zwei verbundenen Personen.
+Neo4j ist eine operative \ac{NoSQL}-Graphdatenbank: Sie modelliert Schema und Instanzen als Graph und verarbeitet sie direkt mit graphorientierten Operationen, statt Beziehungen über Tabellen und Schlüsselwerte aufzulösen \cite{angles2008survey}. Dabei nutzt Neo4j nativ einen \ac{LPG}, bei dem das Graphmodell bis in die Speicherschicht reicht \cite{neo4j2026overview}. Im Unterschied zu \ac{RDF}-Systemen mit Subjekt-Prädikat-Objekt-Tripeln für Ontologien können Kanten im \ac{LPG} direkt Attribute tragen und benötigen keine Reifikation \cite{angles2017foundations} (Abbildung~\ref{fig:lpg-model}).
 
 \begin{figure}[htbp]
 	\centering
+	\resizebox{0.62\linewidth}{!}{%
 	\begin{tikzpicture}[
-		entity/.style={circle, draw=chapterBlue, fill=blue!8, thick, minimum size=18mm, align=center},
-		property/.style={draw=black!45, fill=black!3, rounded corners=2pt, align=left, font=\footnotesize, inner sep=4pt},
-		graph edge/.style={-{Latex[length=2.2mm]}, draw=chapterBlue, thick}
+		entity/.style={circle, draw=chapterBlue, fill=blue!8, thick, minimum size=15mm, align=center, font=\small},
+		property/.style={draw=black!45, fill=black!3, rounded corners=2pt, align=left, font=\footnotesize, inner sep=3.5pt},
+		graph edge/.style={-{Latex[length=2.1mm]}, draw=chapterBlue, thick}
 	]
 		\node[entity] (anna) {\texttt{:Person}\\\textbf{Anna}};
-		\node[entity, right=3.8cm of anna] (ben) {\texttt{:Person}\\\textbf{Ben}};
-		\node[property, above=6mm of anna] (anna-props) {\texttt{name: Anna}\\\texttt{alter: 31}};
-		\node[property, above=6mm of ben] (ben-props) {\texttt{name: Ben}\\\texttt{alter: 29}};
+		\node[entity, right=2.9cm of anna] (ben) {\texttt{:Person}\\\textbf{Ben}};
+		\node[property, above=4mm of anna] (anna-props) {\texttt{name: Anna}\\\texttt{alter: 31}};
+		\node[property, above=4mm of ben] (ben-props) {\texttt{name: Ben}\\\texttt{alter: 29}};
 		\draw[dashed, draw=black!55] (anna-props) -- (anna);
 		\draw[dashed, draw=black!55] (ben-props) -- (ben);
-		\draw[graph edge] (anna) -- node[above, fill=white, inner sep=2pt] {\texttt{KENNT}} node[below, fill=white, inner sep=2pt, font=\footnotesize] {\texttt{seit: 2022}} (ben);
-	\end{tikzpicture}
+		\draw[graph edge] (anna) -- node[above, fill=white, inner sep=1.5pt, font=\footnotesize] {\texttt{KENNT}} node[below, fill=white, inner sep=1.5pt, font=\footnotesize] {\texttt{seit: 2022}} (ben);
+	\end{tikzpicture}%
+	}
 	\caption{Elemente eines Labeled Property Graph. Eigene Darstellung in Anlehnung an \parencite{angles2017foundations,neo4j2026concepts}.}
 	\label{fig:lpg-model}
 \end{figure}
 
-Das Datenmodell ist schemaoptional, aber nicht grundsätzlich schemafrei. Anwendungen können Knoten, Beziehungen und Eigenschaften ohne vorab festgelegtes Schema anlegen. Bei Bedarf sichern Constraints fachliche Regeln, während Indizes den Datenzugriff beschleunigen \cite{neo4j2026concepts}. Neo4j führt Änderungen außerdem in Transaktionen aus und gewährleistet dabei \ac{ACID} \cite{neo4j2026overview}. Die flexible Struktur hebt daher weder Integritätsregeln noch transaktionale Garantien auf.
+Das Datenmodell ist schemaoptional, aber nicht regellos: Constraints sichern bei Bedarf Integrität und Indizes beschleunigen Zugriffe \cite{neo4j2026concepts}, während Änderungen in \ac{ACID}-Transaktionen ablaufen \cite{neo4j2026overview}.
 
 \section{Elemente des Property-Graph-Modells}
 
-Ein \ac{LPG} besteht aus Knoten und gerichteten Beziehungen. Knoten repräsentieren fachliche Entitäten und können beliebig viele Labels tragen. Ein Label ordnet einen Knoten einer benannten Menge zu, beispielsweise \texttt{Person} oder \texttt{Produkt}. Beziehungen verbinden jeweils einen Start- mit einem Zielknoten und besitzen genau einen Typ. Der Typ \texttt{KENNT} kann etwa zwei Personen verbinden. Sowohl Knoten als auch Beziehungen dürfen Eigenschaften als Schlüssel-Wert-Paare speichern \cite{angles2017foundations,neo4j2026concepts}. Eine Eigenschaft der Beziehung kann dadurch beispielsweise angeben, seit wann sich zwei Personen kennen.
-
-Diese Elemente bilden Pfade. Ein Pfad ist eine Folge von Knoten und den verbindenden Beziehungen; seine Länge entspricht der Zahl der Beziehungen. Eine Traversierung folgt ausgewählten Beziehungen durch den Graphen und besucht dabei nur den für die Anfrage relevanten Teil. Labels und Beziehungstypen geben den Elementen fachliche Bedeutung, Eigenschaften ergänzen konkrete Werte. Das Modell bildet Beziehungen daher direkt ab, statt sie erst während einer Abfrage aus Fremdschlüsseln zu ermitteln \cite{robinson2015graph}.
+In einem \ac{LPG} tragen Knoten beliebig viele Labels wie \texttt{Person} oder \texttt{Produkt}, die sie benannten Mengen zuordnen. Jede Beziehung verbindet gerichtet genau einen Start- mit einem Zielknoten und besitzt genau einen Typ wie \texttt{KENNT}. Sowohl Knoten als auch Beziehungen speichern zusätzliche Eigenschaften als Schlüssel-Wert-Paare \cite{angles2017foundations,neo4j2026concepts}. Eine Folge aus Knoten und verbindenden Kanten bildet einen Pfad, dessen Länge der Zahl seiner Beziehungen entspricht. Traversierungen folgen ausgewählten Kanten direkt durch die lokale Nachbarschaft, ohne Beziehungen erst über Fremdschlüssel zusammenzusetzen \cite{robinson2015graph}.
 
 \section{Abfragen mit Cypher}
 
-Cypher ist die deklarative Abfragesprache von Neo4j und fragt \ac{LPG} ab. Eine Anfrage beschreibt das gesuchte Ergebnis, nicht den physischen Ablauf der Traversierung. Ihre Syntax stellt Graphmuster visuell dar: Runde Klammern kennzeichnen Knoten, eckige Klammern Beziehungen und Pfeile deren Richtung. Der Ausdruck \texttt{(p)-[:KENNT]->(f)} beschreibt beispielsweise zwei Personen und eine gerichtete Beziehung zwischen ihnen. Die Klausel \texttt{MATCH} sucht ein solches Muster, \texttt{WHERE} schränkt Treffer ein und \texttt{RETURN} bestimmt das Ergebnis \cite{neo4j2026cypher}.
-
-Abbildung~\ref{fig:cypher-pattern} ordnet dem textuellen Muster den passenden Teilgraphen und das zurückgegebene Ergebnis zu.
-
-\begin{figure}[htbp]
-	\centering
-	\resizebox{0.92\linewidth}{!}{%
-		\begin{tikzpicture}[
-			query/.style={draw=black!60, fill=black!3, rounded corners=2pt, align=left, font=\small, inner sep=6pt},
-			entity/.style={circle, draw=chapterBlue, fill=blue!8, thick, minimum size=19mm, align=center},
-			result/.style={draw=green!50!black, fill=green!8, rounded corners=2pt, align=center, minimum width=22mm, minimum height=14mm},
-			flow/.style={-{Latex[length=2.2mm]}, draw=black!65, thick},
-			graph edge/.style={-{Latex[length=2.2mm]}, draw=chapterBlue, thick}
-		]
-			\node[query] (query) {\texttt{MATCH (p:Person)-[:KENNT]->(f:Person)}\\\texttt{WHERE p.name = 'Anna'}\\\texttt{RETURN f.name}};
-			\node[entity, right=28mm of query] (anna) {\texttt{p}\\Anna};
-			\node[entity, right=27mm of anna] (ben) {\texttt{f}\\Ben};
-			\node[result, right=15mm of ben] (result) {Ergebnis\\\texttt{Ben}};
-			\draw[flow] (query) -- node[above, font=\scriptsize] {Musterabgleich} (anna);
-			\draw[graph edge] (anna) -- node[above, fill=white, inner sep=2pt, font=\scriptsize] {\texttt{KENNT}} (ben);
-			\draw[flow] (ben) -- node[above, font=\scriptsize] {\texttt{RETURN}} (result);
-		\end{tikzpicture}%
-	}
-	\caption{Zusammenhang zwischen Cypher-Muster, Teilgraph und Ergebnis. Eigene Darstellung in Anlehnung an \parencite{neo4j2026cypher}.}
-	\label{fig:cypher-pattern}
-\end{figure}
+Cypher ist die deklarative Abfragesprache von Neo4j und fragt \ac{LPG} ab. Eine Anfrage beschreibt das gesuchte Ergebnis, nicht den physischen Ablauf der Traversierung. Ihre Syntax stellt Graphmuster visuell dar: Runde Klammern kennzeichnen Knoten, eckige Klammern Beziehungen und Pfeile deren Richtung. Die Klausel \texttt{MATCH} sucht ein solches Muster, \texttt{WHERE} schränkt Treffer ein und \texttt{RETURN} bestimmt das Ergebnis \cite{neo4j2026cypher}. Der Ausdruck \texttt{MATCH (p:Person \{name: 'Anna'\})-[:KENNT]->(f:Person) RETURN f.name} liefert beispielsweise alle Personen, die Anna kennt.
 
 Der Musterabgleich und navigierende Ausdrücke bilden die beiden grundlegenden Mechanismen moderner Graphabfragesprachen \cite{angles2017foundations}. Cypher verbindet beide: Feste Muster erfassen bekannte Strukturen, während Pfadausdrücke wie \texttt{[:KENNT*1..5]} Beziehungen über eine variable Anzahl von Schritten verfolgen können. Die Sprache verarbeitet Ergebnisse zugleich tabellarisch und unterstützt Filter, Projektionen sowie Aggregationen. Dadurch kann sie Graphstrukturen ausdrücken und dennoch vertraute deklarative Operationen verwenden \cite{francis2018cypher}.

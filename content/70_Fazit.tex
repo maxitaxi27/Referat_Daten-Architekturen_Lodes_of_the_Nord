@@ -4,7 +4,7 @@
 
 \section{Fazit}
 
-Zur ersten Forschungsfrage (FF1) zeigt die Untersuchung, dass Neo4j mehr ist als eine reine Speicher-Engine für Graphen. Das System kombiniert direkte Nachbarschaftszeiger (\emph{Index-free Adjacency}) mit einem kostenbasierten Cypher-Planer, \ac{WAL}-gestützter Wiederherstellung und den Verwaltungsfunktionen eines \ac{DBMS}: Sperrprotokoll, Deadlock-Erkennung, Constraints und die \texttt{system}-Datenbank.
+Zur ersten Forschungsfrage (FF1) zeigt die Untersuchung, dass Neo4j mehr ist als eine reine Speicher-Engine für Graphen. Das System kombiniert direkte Nachbarschaftszeiger (\emph{Index-free Adjacency}) mit einem kostenbasierten Cypher-Planer, \ac{WAL}-gestützter Wiederherstellung und den Verwaltungsfunktionen eines \ac{DBMS}: Sperrprotokoll, Deadlock-Erkennung, Constraints und die \texttt{system}-Datenbank sowie in der Enterprise Edition feingranulares Graph-\ac{RBAC}, Metrik-Monitoring und Online-Backups.
 
 Für den verteilten Betrieb (FF2) ist die horizontale Partitionierung von Graphen die zentrale Grenze. Ein balancierter minimaler Kantenschnitt ist NP-schwer, und Netzwerk-Hops heben den Vorteil lokaler Zeigersprünge auf. Neo4j setzt deshalb auf die vollständige Replikation jeder Datenbank. Das Management ist deklarativ: Administratoren legen in der \texttt{system}-Datenbank Topologien und Serverzustände fest, das Cluster platziert die Kopien selbst, und Leader-Wechsel und Routing laufen automatisch. Raft sorgt mit Terms, Mehrheitsquoren und Log-Replikation für eine einheitliche Reihenfolge der Schreibvorgänge. Weil Raft dafür eine Mehrheit braucht, ist ein Neo4j-Cluster im Schreibpfad ein \textbf{\ac{CP}-System}. Bookmarks sichern beim verteilten Lesen die kausale Konsistenz einer Sitzung.
 

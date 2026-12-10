@@ -39,19 +39,13 @@ Tabelle~\ref{tab:pros-cons} fasst die wichtigsten Stärken und Schwächen von Ne
 		\textbf{Komplexe horizontale Skalierung:} Allgemeines Graph-Sharding ist NP-schwer; Kanten über Rechnergrenzen hinweg zerstören lokale Zeigersprünge. \\
 		\addlinespace
 		\textbf{Integrierte Graph Analytics:} Die \ac{GDS}-Bibliothek führt PageRank, Louvain, Dijkstra oder Betweenness direkt auf In-Memory-Projektionen aus. &
-		\textbf{Funktionsgrenzen der Community Edition:} Clusterbetrieb, Multi-Datenbank-Hosting und \ac{RBAC} sind der Enterprise Edition vorbehalten, Neo4j Bloom ist nur eingeschränkt nutzbar. \\
+		\textbf{Funktionsgrenzen der Community Edition:} Multi-Datenbank-Betrieb, erweiterte Schema-Constraints, Subgraph-\ac{RBAC}, Prometheus-Monitoring, Online-Backups, die \texttt{parallel}-Runtime und die Vollversion von Bloom sind der Enterprise Edition vorbehalten. \\
 		\addlinespace
 		\textbf{Schemaoptionalität und Speichereffizienz:} Flexible Erweiterung um neue Labels/Kanten; bei L 15,0\,\% geringerer Dateibedarf durch Entfall von Join-Tabellen. &
 		\textbf{Basis-Overhead und Einarbeitung:} Ein Grundaufwand von rund 5\,ms je Anfrage bremst kleine Abfragen gegenüber gecachtem \ac{SQL}; Modellierung erfordert Umdenken. \\
 		\addlinespace
-		\textbf{Deklaratives Cluster-Management:} Topologien wie \texttt{3 PRIMARIES 2 SECONDARIES} werden per Cypher festgelegt; das Cluster platziert die Kopien selbst und gleicht den Zielzustand automatisch ab. &
-		\textbf{Begrenzte Schreibskalierung:} Alle Schreibvorgänge einer Datenbank laufen über ihren Raft-Leader; zusätzliche Primaries erhöhen die Ausfallsicherheit, nicht den Schreibdurchsatz. \\
-		\addlinespace
-		\textbf{Automatischer Failover und Lese-Skalierung:} Fällt der Leader aus, wählt Raft selbstständig einen Nachfolger und der Treiber leitet Sitzungen um; Secondaries verteilen Leselast, ohne das Schreib-Quorum zu belasten. &
-		\textbf{Kosten des Konsenses:} Jeder Commit wartet auf das Mehrheitsquorum (\ac{PACELC}: höhere Latenz); bei einer Partition oder einem Quorum-Verlust werden Schreibvorgänge abgelehnt. \\
-		\addlinespace
-		\textbf{Integrierte Verwaltung und Diagnose:} Systemkatalog, \texttt{SHOW SERVERS}/\texttt{SHOW DATABASES}, \texttt{PROFILE} und \texttt{SHOW TRANSACTIONS} machen Cluster- und Abfragezustand per Cypher sichtbar. &
-		\textbf{Administrativer Aufwand im Cluster:} Dauerhaft ausgefallene Server müssen über \texttt{DEALLOCATE} und \texttt{DROP} ersetzt werden; Quorum-Größen, Server-Lebenszyklus und Notfallwiederherstellung erfordern Betriebswissen. \\
+		\textbf{Deklaratives Cluster-Management und Failover:} Autonomous Clustering platziert Kopien selbstständig, Raft sorgt für automatisches Leader-Failover, Secondaries skalieren Leselasten und Bookmarks sichern kausale Konsistenz. &
+		\textbf{Schreibgrenze und Konsenskosten im Cluster:} Schreiblast je Datenbank läuft über einen Raft-Leader; das Quorum erhöht die Schreiblatenz (\ac{PACELC}), Partitionen blockieren die Minderheit und dauerhafte Ausfälle erfordern manuelles Deallokieren. \\
 		\bottomrule
 	\end{tabularx}
 \end{table}
